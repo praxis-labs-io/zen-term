@@ -6,7 +6,7 @@ import { checkPrivate } from "../kept-file.mjs";
 
 /** Where Apple takes alerts for an app that Xcode put on the phone. One from the App Store has another address. */
 const SANDBOX = "https://api.sandbox.push.apple.com";
-const APP = "com.drucial.ZenTerm.companion";
+const APP = "com.drucial.ZenTerm.ios";
 const KEY_FILE = /^AuthKey_([A-Z0-9]{10})\.p8$/;
 const TEAM = /^[A-Z0-9]{10}$/;
 // Apple refuses a token older than an hour, and one made less than 20 minutes after the last.

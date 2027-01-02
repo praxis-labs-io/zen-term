@@ -106,7 +106,7 @@ async function clone(t, { node = true, tailscale = true, status = CONNECTED, for
   const { port } = free.address();
   await new Promise((resolve) => free.close(resolve));
   const env = { HOME: home, PATH: stubs, XDG_RUNTIME_DIR: join(dir, 'run') };
-  const state = join(home, '.local/state/zenterm-companion');
+  const state = join(home, '.local/state/zenterm-bridge');
   return { dir, port, env, state, socket: (name) => join(dir, 'run/zenterm-server', `${name}.sock`) };
 }
 

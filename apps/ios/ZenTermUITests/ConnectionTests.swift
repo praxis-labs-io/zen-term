@@ -2,7 +2,7 @@ import XCTest
 
 /// Starts without a code, so a test that only needs the list belongs to another class.
 @MainActor
-final class ConnectionTests: CompanionTestCase {
+final class ConnectionTests: ZenTermTestCase {
     func testACodeWithAnotherTokenSaysSoAndLetsGo() throws {
         enter(try code().replacingOccurrences(of: #""token":""#, with: #""token":"wrong"#))
         XCTAssertTrue(

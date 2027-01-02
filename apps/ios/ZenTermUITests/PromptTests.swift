@@ -2,7 +2,7 @@ import XCTest
 
 /// Each test uses an agent of its own, since an answer changes it for as long as the bridge runs.
 @MainActor
-final class PromptTests: CompanionTestCase {
+final class PromptTests: ZenTermTestCase {
     func testAChoiceAnswersThePrompt() throws {
         try open("Settings redesign with a name long enough to wrap")
         XCTAssertTrue(app.staticTexts["Run this command?"].waitForExistence(timeout: 5))

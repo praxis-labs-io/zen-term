@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 import UIKit
 
-@testable import Companion
+@testable import ZenTerm
 
 @MainActor @Suite struct OpenTerminalTests {
     private let terminal = OpenTerminal(address: "t1")
@@ -178,41 +178,41 @@ import UIKit
     }
 
     @Test func aMessageThatComesBackAfterItsScreenWasLeftIsKept() async throws {
-        let companion = Companion()
+        let model = AppModel()
         let made = try await MadeUpBridge(refuses)
-        let left = companion.terminal("t1")
+        let left = model.terminal("t1")
         left.draft.text = "Try again"
         let sending = Task { await left.send(to: try row(), on: made.bridge) }
         try await until { left.outgoing != nil }
-        companion.open = []
+        model.open = []
         #expect(try await sending.value == "This agent has ended.")
-        #expect(companion.terminal("t1").draft.text == "Try again")
+        #expect(model.terminal("t1").draft.text == "Try again")
         left.draft.text = ""
-        companion.open = []
-        #expect(companion.terminal("t1") !== left)
+        model.open = []
+        #expect(model.terminal("t1") !== left)
     }
 
     @Test func whatIsWrittenAfterAnotherAgentWasOpenOverThisOneIsKept() {
-        let companion = Companion()
-        companion.open = ["t1"]
-        let first = companion.terminal("t1")
-        companion.open = ["t1", "t2"]
-        companion.open = ["t1"]
+        let model = AppModel()
+        model.open = ["t1"]
+        let first = model.terminal("t1")
+        model.open = ["t1", "t2"]
+        model.open = ["t1"]
         first.draft.text = "Later"
-        companion.open = []
-        #expect(companion.terminal("t1").draft.text == "Later")
+        model.open = []
+        #expect(model.terminal("t1").draft.text == "Later")
     }
 
     @Test func everyMessageThatComesBackIsToldOfUnlessItsScreenIsInSight() {
-        let companion = Companion()
-        for address in ["t1", "t2", "t3"] { companion.terminal(address).draft.text = "Hello" }
-        companion.open = ["t3"]
+        let model = AppModel()
+        for address in ["t1", "t2", "t3"] { model.terminal(address).draft.text = "Hello" }
+        model.open = ["t3"]
         for address in ["t1", "t2", "t3", "t2"] {
-            companion.cameBack(to: companion.terminal(address), named: address, because: "It has ended.")
+            model.cameBack(to: model.terminal(address), named: address, because: "It has ended.")
         }
-        #expect(companion.returned.map(\.address) == ["t1", "t2"])
-        companion.toldOfReturned()
-        #expect(companion.returned.map(\.name) == ["t2"])
+        #expect(model.returned.map(\.address) == ["t1", "t2"])
+        model.toldOfReturned()
+        #expect(model.returned.map(\.name) == ["t2"])
     }
 
     @Test func whatIsWrittenShowsWhereItsAgentTakesNoMessage() async throws {

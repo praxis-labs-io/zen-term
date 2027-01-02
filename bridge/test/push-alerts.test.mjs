@@ -31,7 +31,7 @@ const agent = (address, state, since, more = {}) =>
   });
 const desk = (state) => ({ id: "m1", name: "desk", state });
 
-function companion(terminals, machines = []) {
+function launched(terminals, machines = []) {
   const rule = new AlertRule();
   let state;
   let seq;
@@ -72,7 +72,7 @@ test("what was already waiting at launch sends nothing, then or later", () => {
     agent("t4", "working", LAUNCH - MINUTE),
     agent("desk/t5", "blocked", LAUNCH + MINUTE),
   ];
-  const { atLaunch, report } = companion(waiting);
+  const { atLaunch, report } = launched(waiting);
   assert.deepEqual(atLaunch, []);
   assert.deepEqual(report(LAUNCH + MINUTE, "t4", "working"), []);
 });
@@ -86,7 +86,7 @@ test("the empty list before the server answers is not the launch", () => {
 });
 
 test("an agent that blocks, fails or finishes sends one alert each", () => {
-  const { report, label } = companion(["t1", "t2", "t3"].map((address) => agent(address, "working", 1)));
+  const { report, label } = launched(["t1", "t2", "t3"].map((address) => agent(address, "working", 1)));
   assert.deepEqual(report(LAUNCH + 1, "t1", "blocked"), ["agent t1: Needs You"]);
   assert.deepEqual(report(LAUNCH + 2, "t2", "error"), ["agent t2: Failed"]);
   assert.deepEqual(report(LAUNCH + 3, "t3", "done"), []);
@@ -95,13 +95,13 @@ test("an agent that blocks, fails or finishes sends one alert each", () => {
 });
 
 test("a repeated report of one block sends nothing, even in other words", () => {
-  const { report } = companion([agent("t1", "working", 1)]);
+  const { report } = launched([agent("t1", "working", 1)]);
   assert.equal(report(LAUNCH + 1, "t1", "blocked", { kind: "permission", msg: "Bash" }).length, 1);
   assert.deepEqual(report(LAUNCH + MINUTE, "t1", "blocked", { kind: "permission", msg: "Run swift test" }), []);
 });
 
 test("an agent that is answered and blocks again sends a second alert", () => {
-  const { report } = companion([agent("t1", "blocked", LAUNCH - MINUTE)]);
+  const { report } = launched([agent("t1", "blocked", LAUNCH - MINUTE)]);
   assert.deepEqual(report(LAUNCH + 1, "t1", "working"), []);
   assert.deepEqual(report(LAUNCH + 2, "t1", "blocked"), ["agent t1: Needs You"]);
   assert.deepEqual(report(LAUNCH + 3, "t1", "idle"), []);
@@ -109,14 +109,14 @@ test("an agent that is answered and blocks again sends a second alert", () => {
 });
 
 test("a second block sends an alert when the work between them was never shown", () => {
-  const { report, unwatched } = companion([agent("t1", "working", 1)]);
+  const { report, unwatched } = launched([agent("t1", "working", 1)]);
   assert.equal(report(LAUNCH + 1, "t1", "blocked").length, 1);
   unwatched(LAUNCH + MINUTE, "t1", "working");
   assert.deepEqual(report(LAUNCH + 2 * MINUTE, "t1", "blocked"), ["agent t1: Needs You"]);
 });
 
 test("a second helper's block sends an alert, though the agent itself never reports", () => {
-  const { event } = companion([shell("t1")]);
+  const { event } = launched([shell("t1")]);
   const records = (now, records) => event(now, "status", "t1", { status: null, records, reported: true });
   assert.equal(records(LAUNCH + 1, { one: { state: "blocked" } }).length, 1);
   assert.deepEqual(records(LAUNCH + 2, {}), []);
@@ -124,14 +124,14 @@ test("a second helper's block sends an alert, though the agent itself never repo
 });
 
 test("an agent whose first report is a block sends an alert, its own or a child record's", () => {
-  const { report, event } = companion([shell("t1"), shell("t2")]);
+  const { report, event } = launched([shell("t1"), shell("t2")]);
   assert.deepEqual(report(LAUNCH + 1, "t1", "blocked"), ["agent t1: Needs You"]);
   const child = { status: null, records: { task: { state: "blocked" } }, reported: true };
   assert.deepEqual(event(LAUNCH + 2, "status", "t2", child), ["agent t2: Needs You"]);
 });
 
 test("a finish read on the Mac is still the same finish", () => {
-  const { report, label } = companion([agent("t1", "working", 1)]);
+  const { report, label } = launched([agent("t1", "working", 1)]);
   report(LAUNCH + 1, "t1", "done");
   assert.equal(label(LAUNCH + 2, "t1", UNSEEN).length, 1);
   assert.deepEqual(label(LAUNCH + 3, "t1", {}), []);
@@ -143,7 +143,7 @@ test("a finish read on the Mac is still the same finish", () => {
 });
 
 test("a turn a phone had a say in sends its end, though the agent is in front on the Mac, and only once", () => {
-  const { report, label, followTurn } = companion([agent("t1", "working", 1), agent("t2", "done", LAUNCH - MINUTE), agent("t3", "idle", LAUNCH - MINUTE)]);
+  const { report, label, followTurn } = launched([agent("t1", "working", 1), agent("t2", "done", LAUNCH - MINUTE), agent("t3", "idle", LAUNCH - MINUTE)]);
   followTurn("t1");
   assert.deepEqual(report(LAUNCH + 1, "t1", "done"), ["agent t1: Done"]);
   assert.deepEqual(label(LAUNCH + 2, "t1", UNSEEN), []);
@@ -159,7 +159,7 @@ test("a turn a phone had a say in sends its end, though the agent is in front on
 });
 
 test("a phone's turn that stops for an answer sends both, and one that is stopped sends nothing", () => {
-  const { report, followTurn } = companion([agent("t1", "idle", 1)]);
+  const { report, followTurn } = launched([agent("t1", "idle", 1)]);
   followTurn("t1");
   report(LAUNCH + 1, "t1", "working");
   assert.deepEqual(report(LAUNCH + 2, "t1", "blocked"), ["agent t1: Needs You"]);
@@ -173,12 +173,12 @@ test("a phone's turn that stops for an answer sends both, and one that is stoppe
 });
 
 test("a turn that ended before launch sends nothing when its label comes after", () => {
-  const { label } = companion([agent("t1", "done", LAUNCH - 1)]);
+  const { label } = launched([agent("t1", "done", LAUNCH - 1)]);
   assert.deepEqual(label(LAUNCH + 1, "t1", UNSEEN), []);
 });
 
 test("a reconnect sends what changed while the bridge was away, and nothing it already sent", () => {
-  const { report, disconnected, snapshot } = companion([
+  const { report, disconnected, snapshot } = launched([
     agent("t1", "working", 1),
     agent("t2", "working", 1),
     agent("t3", "working", 1),
@@ -198,7 +198,7 @@ test("a reconnect sends what changed while the bridge was away, and nothing it a
 });
 
 test("a machine that comes back sends only what changed while it was away", () => {
-  const { report, machine, event } = companion(
+  const { report, machine, event } = launched(
     [agent("desk/t1", "working", 1), agent("desk/t2", "working", 1), agent("desk/t3", "working", 1)],
     [desk("connected")],
   );
@@ -215,7 +215,7 @@ test("a machine that comes back sends only what changed while it was away", () =
 });
 
 test("a machine first reached after launch sends only what began after launch", () => {
-  const { machine, event } = companion([], [desk("connecting")]);
+  const { machine, event } = launched([], [desk("connecting")]);
   machine(LAUNCH + MINUTE, "connected");
   const first = (address, state, since, more) =>
     event(LAUNCH + MINUTE, "created", address, agent(address, state, since, more));
@@ -225,12 +225,12 @@ test("a machine first reached after launch sends only what began after launch", 
 });
 
 test("a machine's late word on when a block began does not make it new", () => {
-  const { event } = companion([agent("desk/t1", "blocked", LAUNCH - 60 * MINUTE)], [desk("connected")]);
+  const { event } = launched([agent("desk/t1", "blocked", LAUNCH - 60 * MINUTE)], [desk("connected")]);
   assert.deepEqual(event(LAUNCH + MINUTE, "created", "desk/t1", agent("desk/t1", "blocked", LAUNCH - MINUTE)), []);
 });
 
 test("renaming a machine sends nothing", () => {
-  const { report, event } = companion([agent("desk/t1", "working", 1)], [desk("connected")]);
+  const { report, event } = launched([agent("desk/t1", "working", 1)], [desk("connected")]);
   report(LAUNCH + MINUTE, "desk/t1", "blocked");
   assert.deepEqual(event(LAUNCH + 2 * MINUTE, "removed", "desk/t1", {}), []);
   const renamed = agent("studio/t1", "blocked", LAUNCH + MINUTE);
@@ -238,7 +238,7 @@ test("renaming a machine sends nothing", () => {
 });
 
 test("a restarted server that lists a machine's agents late sends nothing twice", () => {
-  const { report, snapshot, event } = companion([agent("desk/t1", "working", 1)], [desk("connected")]);
+  const { report, snapshot, event } = launched([agent("desk/t1", "working", 1)], [desk("connected")]);
   report(LAUNCH + MINUTE, "desk/t1", "blocked");
   assert.deepEqual(snapshot(LAUNCH + 2 * MINUTE, [], [desk("connecting")]), []);
   const listed = agent("desk/t1", "blocked", LAUNCH + MINUTE);
@@ -248,7 +248,7 @@ test("a restarted server that lists a machine's agents late sends nothing twice"
 const ended = (exitCode, more = {}) => ({ reason: "exited", exit_code: exitCode, signal: null, finished_ms: LAUNCH + 2, ...more });
 
 test("an agent that crashes sends one alert, whatever it was doing", () => {
-  const { report, event } = companion([agent("t1", "working", 1), agent("t2", "blocked", 1), agent("t3", "idle", 1)]);
+  const { report, event } = launched([agent("t1", "working", 1), agent("t2", "blocked", 1), agent("t3", "idle", 1)]);
   for (const [address, end] of [["t1", ended(1)], ["t2", ended(137)], ["t3", ended(null, { signal: 11 })]]) {
     assert.deepEqual(report(LAUNCH + 1, address, null), []);
     assert.deepEqual(event(LAUNCH + 2, "finished", address, end), [`agent ${address}: Failed`]);
@@ -260,14 +260,14 @@ test("an agent that crashes sends one alert, whatever it was doing", () => {
 test("an agent that ends well, or that someone ended, sends nothing", () => {
   const ends = [ended(0), ended(130), ended(1, { ended_by_user: "close" }), ended(1, { reason: "killed" }), ended(null, { signal: 15 })];
   for (const end of ends) {
-    const { report, event } = companion([agent("t1", "working", 1)]);
+    const { report, event } = launched([agent("t1", "working", 1)]);
     report(LAUNCH + 1, "t1", null);
     assert.deepEqual(event(LAUNCH + 2, "finished", "t1", end), [], JSON.stringify(end));
   }
 });
 
 test("an agent that said it failed and then exits sends no second alert", () => {
-  const { report, event } = companion([agent("t1", "working", 1)]);
+  const { report, event } = launched([agent("t1", "working", 1)]);
   assert.deepEqual(report(LAUNCH + 1, "t1", "error"), ["agent t1: Failed"]);
   report(LAUNCH + 2, "t1", null);
   assert.deepEqual(event(LAUNCH + 3, "finished", "t1", ended(1)), []);
@@ -275,13 +275,13 @@ test("an agent that said it failed and then exits sends no second alert", () => 
 
 test("a process that fails sends nothing, and neither does a crash from before launch", () => {
   const crashed = agent("t2", null, null, { status: null, state: "finished", ...ended(1), finished_ms: LAUNCH - 1 });
-  const { atLaunch, event } = companion([shell("t1", { foreground: { name: "make", argv: ["make"] } }), crashed]);
+  const { atLaunch, event } = launched([shell("t1", { foreground: { name: "make", argv: ["make"] } }), crashed]);
   assert.deepEqual(atLaunch, []);
   assert.deepEqual(event(LAUNCH + 2, "finished", "t1", ended(2)), []);
 });
 
 test("a crash while the bridge was away sends its alert when it comes back", () => {
-  const { disconnected, snapshot } = companion([agent("t1", "working", 1)]);
+  const { disconnected, snapshot } = launched([agent("t1", "working", 1)]);
   disconnected(LAUNCH + 1);
   const crashed = agent("t1", null, null, { status: null, state: "finished", foreground: null, ...ended(1) });
   assert.deepEqual(snapshot(LAUNCH + MINUTE, [crashed]), ["agent t1: Failed"]);
@@ -307,7 +307,7 @@ test("an alert says what the agent asks, or why it failed", () => {
 
 test("a title that is a command or a path gives way to the program's name", () => {
   const titled = (title) => {
-    const { snapshot } = companion([agent("t1", "working", 1, { name: null, title })]);
+    const { snapshot } = launched([agent("t1", "working", 1, { name: null, title })]);
     return snapshot(LAUNCH + 1, [agent("t1", "blocked", LAUNCH + 1, { name: null, title })]);
   };
   for (const title of ["~/code/secret", "/code/secret", "claude fix the login", "env X=1 claude --resume", "someone@build-box", "someone@build-box: code", ""]) {

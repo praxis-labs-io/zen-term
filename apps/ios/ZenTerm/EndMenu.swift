@@ -4,7 +4,7 @@ import SwiftUI
 struct EndMenu: ViewModifier {
     let row: Row
 
-    @Environment(Companion.self) private var companion
+    @Environment(AppModel.self) private var model
     @State private var isEnding = false
     @State private var refusal: String?
 
@@ -31,7 +31,7 @@ struct EndMenu: ViewModifier {
 
     private func end() async {
         do {
-            _ = try await companion.bridge?.act(TerminalAction(terminal: row.address, action: "end"))
+            _ = try await model.bridge?.act(TerminalAction(terminal: row.address, action: "end"))
         } catch BridgeError.declined(let why) {
             refusal = why
         } catch {

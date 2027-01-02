@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor
-final class ConversationTests: CompanionTestCase {
+final class ConversationTests: ZenTermTestCase {
     func testAnAgentOpensOnItsMessagesWithItsTerminalOneTapAway() throws {
         try open("Onboarding")
         XCTAssertTrue(app.staticTexts["Go ahead"].waitForExistence(timeout: 5))

@@ -42,7 +42,7 @@ npm test
 | `--port` | `4180` | the port on `127.0.0.1` |
 | `--tailnet` | off | whether your phone may reach it through Tailscale |
 | `--apple-team` | none, and alerts are off | your Apple team's ID, for alerts |
-| `--state` | `~/.local/state/zenterm-companion` | where the token, the phones, the pictures and the usage log are kept |
+| `--state` | `~/.local/state/zenterm-bridge` | where the token, the phones, the pictures and the usage log are kept |
 
 ## See a change
 

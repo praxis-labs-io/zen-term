@@ -1,8 +1,8 @@
 import XCTest
 
-/// Drives the app against `made-up-bridge.mjs`. `TEST_RUNNER_COMPANION_CODE` holds the code to connect with.
+/// Drives the app against `made-up-bridge.mjs`. `TEST_RUNNER_ZENTERM_CODE` holds the code to connect with.
 @MainActor
-class CompanionTestCase: XCTestCase {
+class ZenTermTestCase: XCTestCase {
     let app = XCUIApplication()
 
     override func setUp() async throws {
@@ -13,7 +13,7 @@ class CompanionTestCase: XCTestCase {
     }
 
     func code() throws -> String {
-        try XCTUnwrap(ProcessInfo.processInfo.environment["COMPANION_CODE"])
+        try XCTUnwrap(ProcessInfo.processInfo.environment["ZENTERM_CODE"])
     }
 
     /// What the other program beside the made-up bridge was sent. It is on the next port.

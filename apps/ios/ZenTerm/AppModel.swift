@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the app knows: which bridge it uses, and the list and theme that bridge last sent.
 @MainActor @Observable
-final class Companion {
+final class AppModel {
     private(set) var bridge = KeptBridge.read()
     private(set) var list: RunningList?
     private(set) var theme = Theme.zenInk

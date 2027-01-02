@@ -13,7 +13,7 @@ const STATUS = { BackendState: "Running", CertDomains: ["mac.example.ts.net"], S
 async function showCode(t, { mode = 0o600, folderMode = 0o700 } = {}) {
   const home = await mkdtemp(path.join(tmpdir(), "connect-code-"));
   t.after(() => rm(home, { recursive: true }));
-  const usual = path.join(home, ".local/state/zenterm-companion");
+  const usual = path.join(home, ".local/state/zenterm-bridge");
   const own = path.join(home, "own");
   for (const folder of [usual, own]) {
     await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -31,7 +31,7 @@ test("the code holds the token of the bridge's own state folder", async (t) => {
   const { run, own } = await showCode(t);
   const code = (token) => drawnCode(qrCode(JSON.stringify({ address: "https://mac.example.ts.net", token })));
   assert.ok(run("--state", own).stdout.startsWith(code("token-in-own")));
-  assert.ok(run().stdout.startsWith(code("token-in-zenterm-companion")));
+  assert.ok(run().stdout.startsWith(code("token-in-zenterm-bridge")));
 });
 
 for (const [name, modes] of [["token", { mode: 0o644 }], ["state folder", { folderMode: 0o755 }]]) {

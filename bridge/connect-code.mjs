@@ -8,7 +8,7 @@ import { drawnCode, qrCode } from "./qr-code.mjs";
 import { readTailnet } from "./tailnet.mjs";
 
 const { values: options } = parseArgs({
-  options: { state: { type: "string", default: path.join(homedir(), ".local/state/zenterm-companion") } },
+  options: { state: { type: "string", default: path.join(homedir(), ".local/state/zenterm-bridge") } },
 });
 const tokenFile = path.join(options.state, "token");
 await checkPrivate(options.state);

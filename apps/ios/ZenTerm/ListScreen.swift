@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ListScreen: View {
-    @Environment(Companion.self) private var companion
+    @Environment(AppModel.self) private var model
     @Environment(Alerts.self) private var alerts
     @Environment(\.theme) private var theme
     @AppStorage("isByWorkspace") private var isByWorkspace = false
@@ -17,27 +17,27 @@ struct ListScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    if let away = companion.away { Away(why: away) }
-                    if companion.away == nil { AlertOffer() }
-                    if let list = companion.list, let place {
+                    if let away = model.away { Away(why: away) }
+                    if model.away == nil { AlertOffer() }
+                    if let list = model.list, let place {
                         PlaceSections(list: list, place: place, isByWorkspace: isByWorkspace)
-                            .opacity(companion.away == nil ? 1 : 0.5)
+                            .opacity(model.away == nil ? 1 : 0.5)
                         if alerts.isHidden { HiddenAlerts() }
-                    } else if companion.away == nil {
+                    } else if model.away == nil {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
-                .moves(with: companion.list?.places)
-                .moves(with: companion.away)
+                .moves(with: model.list?.places)
+                .moves(with: model.away)
                 .moves(with: isByWorkspace)
             }
             .scrollPosition($position)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .safeAreaBar(edge: .bottom) {
-                if let places = companion.list?.places, places.count > 1, let place {
+                if let places = model.list?.places, places.count > 1, let place {
                     MachineBar(places: places, picked: place.key) { picked = $0 }
                 }
             }
@@ -46,7 +46,7 @@ struct ListScreen: View {
             .toolbar(removing: .title)
             .toolbar { heading }
             .navigationDestination(for: String.self) {
-                AgentScreen(terminal: companion.terminal($0), open: open).id($0)
+                AgentScreen(terminal: model.terminal($0), open: open).id($0)
             }
             .background(theme.background)
             .foregroundStyle(theme.ink)
@@ -54,17 +54,17 @@ struct ListScreen: View {
         .onChange(of: place?.key) { position.scrollTo(edge: .top) }
         .onChange(of: isByWorkspace) { position.scrollTo(edge: .top) }
         .onChange(of: alerts.tapped, initial: true) { openTapped() }
-        .onChange(of: companion.list?.rows) { openTapped() }
+        .onChange(of: model.list?.rows) { openTapped() }
         .onChange(of: path) {
             alerts.watched = path.last
-            companion.open = path
+            model.open = path
         }
-        .task(id: companion.returned.first) {
+        .task(id: model.returned.first) {
             try? await Task.sleep(for: Self.closing)
-            if !Task.isCancelled { isTelling = companion.returned.first != nil }
+            if !Task.isCancelled { isTelling = model.returned.first != nil }
         }
-        .onChange(of: isTelling) { if !isTelling { companion.toldOfReturned() } }
-        .alert("Your Message Came Back", isPresented: $isTelling, presenting: companion.returned.first) { message in
+        .onChange(of: isTelling) { if !isTelling { model.toldOfReturned() } }
+        .alert("Your Message Came Back", isPresented: $isTelling, presenting: model.returned.first) { message in
             if let address = message.address { Button("Open") { open(address) } }
             Button("Dismiss", role: .cancel) {}
         } message: {
@@ -73,7 +73,7 @@ struct ListScreen: View {
     }
 
     private var place: Place? {
-        companion.list?.places.first { $0.key == picked } ?? companion.list?.places.first
+        model.list?.places.first { $0.key == picked } ?? model.list?.places.first
     }
 
     @ToolbarContentBuilder private var heading: some ToolbarContent {
@@ -108,21 +108,21 @@ struct ListScreen: View {
     }
 
     private func openTapped() {
-        if let row = alerts.opened(in: companion.list, from: companion.bridge) { path = [row.address] }
+        if let row = alerts.opened(in: model.list, from: model.bridge) { path = [row.address] }
     }
 }
 
 private struct Away: View {
     let why: String
 
-    @Environment(Companion.self) private var companion
+    @Environment(AppModel.self) private var model
     @Environment(Alerts.self) private var alerts
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(why).foregroundStyle(theme.subtle)
-            Button("Scan a New Code") { companion.disconnect(from: alerts) }.fontWeight(.medium).frame(minHeight: 44)
+            Button("Scan a New Code") { model.disconnect(from: alerts) }.fontWeight(.medium).frame(minHeight: 44)
         }
         .font(.subheadline)
     }

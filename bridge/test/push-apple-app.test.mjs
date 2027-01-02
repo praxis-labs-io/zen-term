@@ -40,7 +40,7 @@ test("a message goes to one phone, for this app, signed by the team's key", asyn
   assert.equal(`${headers[":method"]} ${headers[":path"]}`, "POST /3/device/0a1b");
   assert.deepEqual(
     ["apns-topic", "apns-push-type", "apns-priority", "apns-expiration", "apns-collapse-id"].map((name) => headers[name]),
-    ["com.drucial.ZenTerm.companion", "alert", "10", String(3_600_000 + 60), AGENT],
+    ["com.drucial.ZenTerm.ios", "alert", "10", String(3_600_000 + 60), AGENT],
   );
   const [head, claims, signature] = headers.authorization.replace(/^bearer /, "").split(".");
   const read = (part) => JSON.parse(Buffer.from(part, "base64url"));

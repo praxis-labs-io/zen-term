@@ -3,7 +3,7 @@ import SwiftUI
 import VisionKit
 
 struct ConnectScreen: View {
-    @Environment(Companion.self) private var companion
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var code = ""
     @State private var isScanning = false
@@ -18,7 +18,7 @@ struct ConnectScreen: View {
             )
             .foregroundStyle(theme.subtle)
             .multilineTextAlignment(.center)
-            if let refusal = cameraRefusal ?? companion.refusal {
+            if let refusal = cameraRefusal ?? model.refusal {
                 Text(refusal).foregroundStyle(theme.blocked).multilineTextAlignment(.center)
             }
             Spacer()
@@ -64,6 +64,6 @@ struct ConnectScreen: View {
 
     private func connect(with code: String) {
         cameraRefusal = nil
-        companion.connect(with: code)
+        model.connect(with: code)
     }
 }

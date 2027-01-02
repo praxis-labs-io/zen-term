@@ -580,7 +580,7 @@ jobs:
       # The simulator takes a build nobody signed, so this needs no team.
       - name: Build the app and its UI tests
         run: >-
-          xcodebuild build-for-testing -project apps/ios/Companion.xcodeproj -scheme Companion
+          xcodebuild build-for-testing -project apps/ios/ZenTerm.xcodeproj -scheme ZenTerm
           -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios CODE_SIGNING_ALLOWED=NO
 
   zenterm-core-linux:
