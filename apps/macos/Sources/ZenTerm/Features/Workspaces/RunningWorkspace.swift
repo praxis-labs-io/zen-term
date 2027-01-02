@@ -1,4 +1,7 @@
 import Foundation
+import TerminalKit
+
+import struct ZenTermCore.WorkspaceOrder
 
 struct RunningWorkspace: Equatable {
     let window: Int
@@ -18,30 +21,33 @@ struct RunningWorkspace: Equatable {
     // The title its machine's file gives it, so a search still finds it once renamed.
     var configuredTitle: String?
 
-    static func listed(in order: WorkspaceOrder, of workspaces: [WorkspaceController], window: Int)
-        -> [RunningWorkspace]
-    {
+    static func listed(
+        in order: WorkspaceOrder, of workspaces: [WorkspaceController], machines: [TerminalKit.Machine], window: Int
+    ) -> [RunningWorkspace] {
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        return order.sections.flatMap { section in
-            section.entries.compactMap { entry in
+        return order.sections.flatMap { section -> [RunningWorkspace] in
+            let machineName = section.machine.map { MachineNames.name($0, listed: machines) }
+            return section.entries.compactMap { entry in
                 switch entry {
                 case .workspace(let id):
-                    guard let workspace = byID[id] else { return nil }
+                    guard let workspace = byID[WorkspaceID(listed: id)] else { return nil }
                     return RunningWorkspace(
-                        window: window, id: id, name: workspace.name, folder: workspace.folder,
-                        isWorktree: false, removedWorktreeName: nil, machine: section.machineName,
+                        window: window, id: workspace.id, name: workspace.name, folder: workspace.folder,
+                        isWorktree: false, removedWorktreeName: nil, machine: machineName,
                         machineID: section.machine, isConfigured: workspace.isConfigured)
                 case .worktree(let id):
-                    guard let workspace = byID[id] else { return nil }
+                    guard let workspace = byID[WorkspaceID(listed: id)] else { return nil }
                     return RunningWorkspace(
-                        window: window, id: id, name: workspace.name, folder: workspace.folder, isWorktree: true,
+                        window: window, id: workspace.id, name: workspace.name, folder: workspace.folder,
+                        isWorktree: true,
                         removedWorktreeName: workspace.isWorktreeRemoved ? workspace.origin?.name : nil,
                         pinnedName: workspace.pinnedName, originName: workspace.origin?.name,
-                        machine: section.machineName, machineID: section.machine)
-                case .ghost(let parent):
+                        machine: machineName, machineID: section.machine)
+                case .ghost(let worktree):
+                    guard let parent = byID[WorkspaceID(listed: worktree)]?.origin?.parent else { return nil }
                     return RunningWorkspace(
                         window: window, id: nil, name: parent.title, folder: parent.path, isWorktree: false,
-                        removedWorktreeName: nil, machine: section.machineName, machineID: section.machine)
+                        removedWorktreeName: nil, machine: machineName, machineID: section.machine)
                 }
             }
         }

@@ -5,6 +5,8 @@ import Testing
 import WorktreeKit
 import ZenTermTestSupport
 
+import struct ZenTermCore.WorkspaceOrder
+
 @testable import ZenTerm
 
 @Suite(.leakChecked)
@@ -30,7 +32,7 @@ struct RunningWorkspaceTests {
         let workspaces = [workspace(1, on: nil), workspace(2, on: "air"), workspace(3, on: "air", origin: origin)]
 
         let listed = RunningWorkspace.listed(
-            in: WorkspaceOrder(workspaces, machines: listed("air")), of: workspaces, window: 1)
+            in: WorkspaceOrder(workspaces, machines: listed("air")), of: workspaces, machines: listed("air"), window: 1)
 
         #expect(listed.map(\.name) == ["app 1", "app 2", "repo", "app 3"])
         #expect(listed.map(\.machine) == [nil, "air", "air", "air"])

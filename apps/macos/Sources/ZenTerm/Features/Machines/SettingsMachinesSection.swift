@@ -39,7 +39,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
-    private let order: MachineOrder
+    private let order: SavedMachineOrder
     private let list = SettingsListController()
     private var shown: [TerminalKit.Machine] = []
     private var detailHost: NSView?
@@ -52,7 +52,8 @@ final class SettingsMachinesSection: EditingSettingsSection {
     private weak var emptyHint: NSTextField?
 
     init(
-        cards: MachineCards.Host?, order: MachineOrder = MachineOrder(), machines: @escaping () -> [TerminalKit.Machine]
+        cards: MachineCards.Host?, order: SavedMachineOrder = SavedMachineOrder(),
+        machines: @escaping () -> [TerminalKit.Machine]
     ) {
         self.cards = cards
         self.order = order

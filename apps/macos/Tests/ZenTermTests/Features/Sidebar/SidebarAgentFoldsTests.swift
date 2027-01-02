@@ -4,6 +4,8 @@ import TerminalKit
 import Testing
 import ZenTermTestSupport
 
+import struct ZenTermCore.WorkspaceOrder
+
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 

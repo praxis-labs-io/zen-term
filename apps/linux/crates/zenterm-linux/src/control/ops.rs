@@ -111,10 +111,7 @@ pub(super) fn remove_tab(sc: &mut Scene, space: usize, tab: i64) {
     let s = &mut sc.shell.spaces[space];
     s.pages.remove(&tab);
     if !s.tabs.close(tab) {
-        sc.shell.spaces.remove(space);
-        if sc.shell.selected >= space && sc.shell.selected > 0 {
-            sc.shell.selected -= 1;
-        }
+        sc.shell.remove_space(space);
     }
 }
 
@@ -172,38 +169,17 @@ pub fn workspace_move(
     }
     let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref())?;
     sc.refuse_offline(space)?;
-    let machine = sc.shell.spaces[space]
-        .machine
-        .as_ref()
-        .map(|m| m.id.clone());
-    let peers = sc
-        .shell
-        .sections()
-        .into_iter()
-        .find(|s| s.id() == machine.as_deref());
-    let peers = peers.map_or_else(|| vec![space], |section| section.rows);
-    let (first, last) = (peers[0] as i64, peers[peers.len() - 1] as i64);
-    let target = (space as i64 + step).clamp(first, last) as usize;
-    if target == space {
+    if !sc.shell.move_workspace(space, step) {
         return Err(error(
             Code::Refused,
             format!("{} is already at that end.", sc.workspace_title(space)),
         ));
     }
-    let active = sc.shell.spaces[sc.shell.selected].workspace.key;
-    let moved = sc.shell.spaces.remove(space);
-    sc.shell.spaces.insert(target, moved);
-    sc.shell.selected = sc
-        .shell
-        .spaces
-        .iter()
-        .position(|s| s.workspace.key == active)
-        .unwrap_or(0);
     sc.changes.push(Change::Render);
     Done::of(&WorkspaceMoveResult {
         window: ControlAddress::window(WINDOW),
         machine: None,
-        workspaces: (0..sc.shell.spaces.len())
+        workspaces: (sc.shell.in_order().into_iter())
             .map(|i| WorkspaceMoveEntry {
                 title: sc.workspace_title(i),
                 folder: sc.shell.spaces[i].workspace.folder.clone(),
@@ -239,10 +215,7 @@ pub fn workspace_close(
         return Err(refusal);
     }
     let kill = release(sc, &panes);
-    sc.shell.spaces.remove(space);
-    if sc.shell.selected >= sc.shell.spaces.len() || sc.shell.selected > space {
-        sc.shell.selected = sc.shell.selected.saturating_sub(1);
-    }
+    sc.shell.remove_space(space);
     Ok(Done {
         value: json!({}),
         kill,
@@ -309,16 +282,9 @@ pub fn tab_move(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<D
             let target = &mut sc.shell.spaces[into];
             target.tabs.append(tab);
             target.pages.insert(tab, page);
-            let active = sc.shell.spaces[sc.shell.selected].workspace.key;
             if !sc.shell.spaces[space].tabs.close(tab) {
-                sc.shell.spaces.remove(space);
+                sc.shell.remove_space(space);
             }
-            sc.shell.selected = sc
-                .shell
-                .spaces
-                .iter()
-                .position(|s| s.workspace.key == active)
-                .unwrap_or(into.min(sc.shell.spaces.len() - 1));
             let into = sc
                 .shell
                 .spaces

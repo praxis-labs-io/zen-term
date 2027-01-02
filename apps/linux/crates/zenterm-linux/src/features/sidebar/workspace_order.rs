@@ -1,5 +1,4 @@
-// The sidebar's order: a section per machine, this machine's first, then each machine the server lists, then any
-// machine only a workspace names.
+// The sidebar's sections, one per machine, and what opens a workspace in one.
 
 use super::sidebar::MachineFilter;
 use crate::chrome::state::{Machine, Shell};
@@ -87,37 +86,17 @@ impl Shell {
         self.appearances.title(id, machine.map(|m| m.name.as_str()))
     }
 
-    /// Every machine with a section, in order: this one, the listed ones, then those only a workspace names.
-    pub fn machine_order(&self) -> Vec<Option<Machine>> {
-        let mut order: Vec<Option<Machine>> = vec![None];
-        order.extend(
-            self.machines
-                .iter()
-                .map(|listed| Some(listed.machine.clone())),
-        );
-        for machine in self
-            .spaces
-            .iter()
-            .filter_map(|space| space.machine.as_ref())
-        {
-            if order.iter().flatten().all(|known| known.id != machine.id) {
-                order.push(Some(machine.clone()))
-            }
-        }
-        order
-    }
-
-    /// One section per machine in `machine_order`, each with its workspaces in the list's order.
+    /// One section per machine, each with its workspaces in order.
     pub fn sections(&self) -> Vec<Section> {
-        let order = self.machine_order();
-        order
-            .into_iter()
-            .map(|machine| {
-                let id = machine.as_ref().map(|m| m.id.as_str());
-                let rows = (0..self.spaces.len()).filter(|&i| self.spaces[i].runs_on(id));
+        let sections = self.order().sections.into_iter();
+        sections
+            .map(|section| {
+                let id = section.machine.as_deref();
                 let listed = id.map(|id| self.machines.iter().find(|l| l.machine.id == id));
+                let machine = id.and_then(|id| self.machine(id)).cloned();
+                let rows = section.entries.iter().filter_map(|entry| entry.id());
                 Section {
-                    rows: rows.collect(),
+                    rows: rows.map(|at| at as usize).collect(),
                     opens: self.refusal(id).is_none(),
                     reach: listed
                         .map_or(Reach::Connected, |l| l.map_or(Reach::Offline, |l| l.reach)),
@@ -126,6 +105,12 @@ impl Shell {
                 }
             })
             .collect()
+    }
+
+    fn machine(&self, id: &str) -> Option<&Machine> {
+        let listed = self.machines.iter().map(|listed| &listed.machine);
+        let named = self.spaces.iter().filter_map(|s| s.machine.as_ref());
+        listed.chain(named).find(|machine| machine.id == id)
     }
 
     /// Takes the server's machines, renames their workspaces' machines, and keeps each machine's workspaces together.
@@ -139,25 +124,7 @@ impl Shell {
             }
         }
         self.machines = machines;
-        self.group_by_machine();
         self.settle_filter();
-    }
-
-    /// Puts each machine's workspaces together in `machine_order`, each machine's in the order they hold. The
-    /// selection stays on its workspace.
-    pub(crate) fn group_by_machine(&mut self) {
-        let order = self.machine_order();
-        let selected = self.spaces.get(self.selected).map(|s| s.workspace.key);
-        self.spaces.sort_by_key(|space| {
-            let id = space.machine.as_ref().map(|m| m.id.as_str());
-            order
-                .iter()
-                .position(|m| m.as_ref().map(|m| m.id.as_str()) == id)
-        });
-        let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
-        if let Some(at) = kept {
-            self.selected = at
-        }
     }
 
     /// The machine New Workspace opens on: the picked machine's, else the active workspace's.
@@ -172,11 +139,7 @@ impl Shell {
     fn refusal(&self, machine: Option<&str>) -> Option<Refusal> {
         let id = machine?;
         let listed = self.machines.iter().find(|l| l.machine.id == id);
-        let named = self.spaces.iter().filter_map(|s| s.machine.as_ref());
-        let name = listed
-            .map(|l| &l.machine)
-            .or_else(|| named.into_iter().find(|m| m.id == id))
-            .map_or(id, |m| m.name.as_str());
+        let name = self.machine(id).map_or(id, |m| m.name.as_str());
         match listed {
             Some(listed) if listed.newer_layout => Some(Refusal::newer_layout(name)),
             Some(listed) if listed.reach == Reach::Connected => None,
@@ -236,7 +199,9 @@ mod tests {
     use crate::chrome::{state::Effect, terminals::TerminalReports};
     use crate::features::{agents::attention::AttentionTracker, tabs::names::Names};
     use zenterm_core::{
-        commands::CommandId as C, keymap::KeyAction as Action, layout::LayoutDocument,
+        commands::CommandId as C,
+        keymap::KeyAction as Action,
+        layout::{LayoutDocument, Worktree},
         panes::PaneRect,
     };
 
@@ -350,6 +315,71 @@ mod tests {
             ]
         );
         assert_eq!(title(&shell, shell.selected), "site");
+    }
+
+    fn showing(shell: &Shell) -> String {
+        title(shell, shell.selected)
+    }
+
+    #[test]
+    fn stepping_follows_the_sidebar_and_stays_in_the_picked_machine() {
+        let mut shell = shell();
+        shell.spaces.swap(1, 2);
+        select(&mut shell, "notes");
+        let mut step = |command| {
+            run(&mut shell, Action::Command(command));
+            showing(&shell)
+        };
+        let down: Vec<_> = (0..4).map(|_| step(C::NextWorkspace)).collect();
+        assert_eq!(down, ["site", "film", "web", "notes"]);
+        assert_eq!(step(C::PrevWorkspace), "web");
+        run(&mut shell, Action::SelectMachine(1));
+        run(&mut shell, Action::Command(C::NextWorkspace));
+        assert_eq!(showing(&shell), "site");
+        run(&mut shell, Action::Command(C::NextWorkspace));
+        assert_eq!(showing(&shell), "notes");
+    }
+
+    #[test]
+    fn a_move_takes_the_worktrees_along_keeps_the_selection_and_changes_one_machines_layout() {
+        let mut shell = shell();
+        let branch = Workspace {
+            worktree: Some(Worktree {
+                parent_title: "notes".into(),
+                parent_folder: "/notes".into(),
+                name: "branch".into(),
+            }),
+            ..workspace("branch")
+        };
+        shell.spaces[0].workspace.configured = true;
+        shell.spaces[0].workspace.folder = "/notes".into();
+        shell.add_workspace(branch);
+        let air = shell.workspaces_of(Some("core-air"));
+        select(&mut shell, "notes");
+        assert_eq!(outline(&shell)[0].1, names(&["notes", "branch", "site"]));
+        run(&mut shell, Action::Command(C::MoveWorkspaceDown));
+        assert_eq!(outline(&shell)[0].1, names(&["site", "notes", "branch"]));
+        assert_eq!(showing(&shell), "notes");
+        run(&mut shell, Action::Command(C::MoveWorkspaceDown));
+        assert_eq!(outline(&shell)[0].1, names(&["site", "notes", "branch"]));
+        run(&mut shell, Action::Command(C::MoveWorkspaceUp));
+        assert_eq!(outline(&shell)[0].1, names(&["notes", "branch", "site"]));
+        assert_eq!(shell.workspaces_of(Some("core-air")), air);
+    }
+
+    #[test]
+    fn a_closed_workspaces_neighbor_on_its_machine_shows() {
+        let mut shell = shell();
+        select(&mut shell, "site");
+        run(&mut shell, Action::Command(C::CloseWorkspace));
+        assert_eq!(showing(&shell), "notes");
+        select(&mut shell, "web");
+        let film = shell.workspaces_of(Some("core-air")).remove(0);
+        let left = shell.reconcile(Some(machine("air")), vec![film]);
+        assert_eq!(left.released.len(), 1);
+        assert_eq!(showing(&shell), "film");
+        shell.forget("core-air");
+        assert_eq!(showing(&shell), "notes");
     }
 
     #[test]

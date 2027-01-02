@@ -720,7 +720,8 @@ impl Shell {
             tools: Default::default(),
         };
         for ws in doc.workspaces {
-            shell.add(ws, None);
+            let space = Space::load(ws, None, &mut shell.ids, shell.config.pane_gap);
+            shell.spaces.push(space)
         }
         if shell.spaces.is_empty() {
             shell.new_workspace()
@@ -728,17 +729,14 @@ impl Shell {
         shell.selected = 0;
         shell
     }
-    /// Adds `workspace` after its machine's others, and answers where it went. The selection stays on its workspace.
+    /// Adds `workspace` where its machine's order opens it, and answers where. The selection stays on its workspace.
     pub(crate) fn add(&mut self, workspace: Workspace, machine: Option<Machine>) -> usize {
         let gap = self.config.pane_gap;
+        let at = self.opening_at(&workspace, machine.as_ref());
         let space = Space::load(workspace, machine, &mut self.ids, gap);
-        let tab = space.active();
-        self.spaces.push(space);
-        self.group_by_machine();
-        self.spaces
-            .iter()
-            .position(|s| s.pages.contains_key(&tab))
-            .unwrap()
+        self.spaces.insert(at, space);
+        self.selected += usize::from(at <= self.selected);
+        at
     }
     fn new_workspace(&mut self) {
         self.open_workspace(None).unwrap()
@@ -768,18 +766,18 @@ impl Shell {
         workspaces: Vec<Workspace>,
     ) -> Reconciled {
         let id = machine.as_ref().map(|machine| machine.id.clone());
-        let selected = self
-            .spaces
-            .get(self.selected)
-            .map(|space| space.workspace.key);
+        let selected = self.spaces.get(self.selected).map(|s| s.workspace.key);
         let mut released = vec![];
         let mut displaced = vec![];
         let arriving: Vec<_> = workspaces.iter().map(|workspace| workspace.key).collect();
+        let closing = self.spaces.get(self.selected).is_some_and(|space| {
+            space.runs_on(id.as_deref()) && !arriving.contains(&space.workspace.key)
+        });
         let mut held = HashMap::new();
         let mut rest = vec![];
         for space in std::mem::take(&mut self.spaces) {
             let key = space.workspace.key;
-            if space.runs_on(id.as_deref()) {
+            if space.runs_on(id.as_deref()) && !(closing && Some(key) == selected) {
                 rest.push(None);
                 held.insert(key, space);
             } else if arriving.contains(&key) {
@@ -811,12 +809,14 @@ impl Shell {
         spaces.splice(at..at, shown);
         released.extend(held.values().flat_map(Space::pane_ids));
         self.spaces = spaces;
+        let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
+        self.selected = kept.unwrap_or(0);
+        if closing {
+            released.extend(self.remove_space(self.selected).pane_ids())
+        }
         if self.spaces.is_empty() {
             self.new_workspace()
         }
-        let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
-        self.selected = kept.unwrap_or(self.selected.min(self.spaces.len() - 1));
-        self.group_by_machine();
         self.settle_filter();
         Reconciled {
             released,
@@ -919,11 +919,10 @@ impl Shell {
         Ok(())
     }
     fn close_workspace(&mut self) {
-        self.spaces.remove(self.selected);
+        self.remove_space(self.selected);
         if self.spaces.is_empty() {
             self.new_workspace()
         }
-        self.selected = self.selected.min(self.spaces.len() - 1);
     }
     fn close_tab(&mut self) {
         let space = &mut self.spaces[self.selected];
@@ -1027,12 +1026,11 @@ impl Shell {
                     }
                 }
                 C::CloseWorkspace => self.close_workspace(),
-                C::NextWorkspace | C::PrevWorkspace => {
-                    if !visible.is_empty() {
-                        let next =
-                            shown.map_or(0, |at| cycle(at, visible.len(), cmd == C::NextWorkspace));
-                        self.selected = visible[next]
-                    }
+                C::NextWorkspace => self.step_workspace(1),
+                C::PrevWorkspace => self.step_workspace(-1),
+                C::MoveWorkspaceUp | C::MoveWorkspaceDown => {
+                    let step = if cmd == C::MoveWorkspaceUp { -1 } else { 1 };
+                    self.move_workspace(self.selected, step);
                 }
                 C::NextMachine | C::PrevMachine => {
                     self.step_machine(cmd == C::NextMachine);

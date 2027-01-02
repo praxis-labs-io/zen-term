@@ -786,7 +786,7 @@ final class WindowAttentionCoordinator {
     }
 
     private func place(of tab: TabID, in workspace: WorkspaceController) -> [Int] {
-        [owner.order.position(of: workspace.id) ?? 0, workspace.tabIDs.firstIndex(of: tab) ?? 0]
+        [owner.order.navigableWorkspaces.firstIndex(of: workspace.id) ?? 0, workspace.tabIDs.firstIndex(of: tab) ?? 0]
     }
 
     // Steps from where you are rather than tracking a cursor, so answering or a new wait cannot strand the cycle.
