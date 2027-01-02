@@ -32,9 +32,11 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use zenterm_core::{
+    config::GeneralConfig,
     control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
-    keymap::SCRATCH_FLOAT_ID,
+    keymap::{Platform, SCRATCH_FLOAT_ID},
     layout::{LayoutDocument, Terminal, Workspace},
+    theme::ThemeFile,
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
@@ -1150,7 +1152,10 @@ pub fn run(options: Options) -> glib::ExitCode {
             client: viewed.clone(),
             folders: PageFolders::new(Arc::new(viewed.clone())),
             control: handler.clone(),
-            config: RefCell::new(SurfaceConfig::default()),
+            config: RefCell::new(surface_config(
+                &ThemeFile::zen_ink(),
+                &GeneralConfig::defaults(Platform::Linux),
+            )),
             socket: socket_path.clone(),
             tokens: tokens.clone(),
             labeled: labeled.clone(),

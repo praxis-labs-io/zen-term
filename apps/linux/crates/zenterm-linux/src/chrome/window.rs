@@ -1341,18 +1341,20 @@ impl Window {
         let effect = self.shell.borrow_mut().dispatch(action, rect);
         self.apply(effect)
     }
-    fn focused_content(&self) -> Content {
+    fn focused_content(&self) -> Option<Content> {
         if let Some((_, widget)) = self.shown_tool() {
-            return Content::Terminal(widget);
+            return Some(Content::Terminal(widget));
         }
         let s = self.shell.borrow();
-        match &self.views.borrow()[&s.space().active()].panes[&s.page().focus].content {
+        let views = self.views.borrow();
+        let pane = views[&s.space().active()].panes.get(&s.page().focus)?;
+        Some(match &pane.content {
             Content::Terminal(widget) => Content::Terminal(widget.clone()),
             Content::Page(page, header) => Content::Page(page.clone(), header.clone()),
-        }
+        })
     }
     fn run_in_terminal(&self, cmd: C) {
-        let Content::Terminal(widget) = self.focused_content() else {
+        let Some(Content::Terminal(widget)) = self.focused_content() else {
             return;
         };
         _ = match cmd {
@@ -1400,12 +1402,14 @@ impl Window {
             }
             Effect::ToolFloat(id) => self.toggle_tool(&id),
             Effect::Host(action) => match (action, self.focused_content()) {
-                (Action::CopyToClipboard, Content::Terminal(widget)) => _ = widget.copy_selection(),
-                (Action::PasteFromClipboard, Content::Terminal(widget)) => {
+                (Action::CopyToClipboard, Some(Content::Terminal(widget))) => {
+                    _ = widget.copy_selection()
+                }
+                (Action::PasteFromClipboard, Some(Content::Terminal(widget))) => {
                     _ = widget.paste_clipboard()
                 }
-                (Action::CopyToClipboard, Content::Page(page, _)) => page.copy(),
-                (Action::PasteFromClipboard, Content::Page(page, _)) => page.paste(),
+                (Action::CopyToClipboard, Some(Content::Page(page, _))) => page.copy(),
+                (Action::PasteFromClipboard, Some(Content::Page(page, _))) => page.paste(),
                 (action, _) => eprintln!("No terminal host for {}", action.token()),
             },
             Effect::Window(cmd) => match cmd {
@@ -1431,7 +1435,7 @@ impl Window {
     // A text field and a page use some terminal shortcuts themselves, such as Shift+Home.
     fn leaves_to_field_or_page(&self, action: &Action, editing: bool) -> bool {
         matches!(action, Action::Command(cmd) if runs_in_terminal(*cmd))
-            && (editing || matches!(self.focused_content(), Content::Page(..)))
+            && (editing || matches!(self.focused_content(), Some(Content::Page(..))))
     }
     fn keys(self: &Rc<Self>, window: &gtk4::ApplicationWindow) {
         let keys = gtk4::EventControllerKey::new();
