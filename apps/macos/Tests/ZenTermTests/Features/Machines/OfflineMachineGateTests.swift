@@ -85,7 +85,7 @@ final class OfflineMachineGateTests {
         }
         #expect(shown.map(\.title) == ["Can't Split", "Can't Open a Tab"])
 
-        #expect(gate.refuses(air, .split, at: start.addingTimeInterval(ToastThrottle<Bool>.interval)))
+        #expect(gate.refuses(air, .split, at: start.addingTimeInterval(3)))
         #expect(shown.map(\.title) == ["Can't Split", "Can't Open a Tab", "Can't Split"])
     }
 

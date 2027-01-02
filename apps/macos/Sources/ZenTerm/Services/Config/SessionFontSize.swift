@@ -28,9 +28,5 @@ enum SessionFontSize {
 
     static func reset() { AppConfig.state.fontSize = AppConfig.state.baseFontSize }
 
-    static var display: String {
-        points == points.rounded()
-            ? "\(Int(points))pt"
-            : "\(points)pt"
-    }
+    static var display: String { noticeFontSize(points: Double(points)) }
 }

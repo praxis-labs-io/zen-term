@@ -1,9 +1,9 @@
 import AppKit
+import ZenTermCore
 
 // The notice for a pane whose terminal surface failed to launch.
 enum SurfaceFailureToast {
-    static let content = ToastContent(
-        variant: .warning, title: "Terminal Didn't Start", message: "The terminal surface failed to launch.")
+    static let content = ToastContent(noticeTerminalFailed(reopened: nil))
 
     static func actions(close: @escaping () -> Void, retry: @escaping () -> Void) -> [ToastAction] {
         [
@@ -12,7 +12,7 @@ enum SurfaceFailureToast {
         ]
     }
 
-    // Its only exits are Retry and Close Pane, so it sets no onClose and the dismiss chords pass it by.
+    // Its only exits are Retry and Close Pane, so the dismiss chords pass it by.
     @discardableResult
     static func show(
         in toasts: ToastPresenter, retry: @escaping () -> Void, close: @escaping () -> Void
@@ -27,7 +27,7 @@ enum SurfaceFailureToast {
                 toast.map { toasts?.dismiss($0) }
                 retry()
             })
-        let shown = toasts.showSticky(content, actions: buttons)
+        let shown = toasts.showSticky(content, actions: buttons, dismissible: false)
         toast = shown
         return shown
     }

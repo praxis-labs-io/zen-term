@@ -1,11 +1,12 @@
 import AppKit
+import ZenTermCore
 
 final class ToastView: ShadowCardView, ThemeReapplying {
     var onClose: (() -> Void)?
     var onDismissed: (() -> Void)?
     var isDismissing = false
     private let hasActions: Bool
-    private let variant: ToastVariant
+    private let variant: NoticeVariant
     private let glyph = NSImageView()
     private let titleLabel: NSTextField
     private let titleTailLabel: NSTextField?
@@ -26,7 +27,7 @@ final class ToastView: ShadowCardView, ThemeReapplying {
     private static let glyphConfiguration = NSImage.SymbolConfiguration(
         pointSize: ChromeMetrics.Icon.md, weight: .semibold)
     private static let widestGlyph: CGFloat =
-        ToastVariant.allCases.compactMap {
+        NoticeVariant.allCases.compactMap {
             NSImage(systemSymbolName: $0.defaultIcon, accessibilityDescription: nil)?
                 .withSymbolConfiguration(glyphConfiguration)?.size.width
         }.max() ?? ChromeMetrics.Icon.md

@@ -525,7 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         menuBar?.agentsChanged(anyWaiting: !serverAgents.waiting.isEmpty)
         windowlessAsks.agentsChanged(
             serverAgents, windowless: windows.isEmpty,
-            pushes: AgentNotifier.shouldPushNotification(
+            pushes: noticeReachesDesktop(
                 appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications))
     }
 

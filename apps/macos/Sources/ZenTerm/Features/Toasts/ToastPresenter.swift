@@ -10,16 +10,9 @@ final class ToastPresenter {
     private let shadowFall: NSLayoutConstraint
     // Defaults to yes, so a caller that cannot tell whether you are here keeps today's behavior.
     private let isPresent: () -> Bool
-    private let waitingForYou = NSHashTable<ToastView>.weakObjects()
-    private let countdowns = NSMapTable<ToastView, Countdown>.weakToStrongObjects()
+    private var countdown: (toast: ObjectIdentifier, cancel: MainClock.Cancel)?
     private let clock: MainClock
     private var presenceObservers: [NSObjectProtocol] = []
-
-    private final class Countdown {
-        let cancel: MainClock.Cancel
-
-        init(cancel: @escaping MainClock.Cancel) { self.cancel = cancel }
-    }
 
     init(
         host: NSView, below: NSView? = nil, ceiling: NSLayoutYAxisAnchor? = nil, floor: NSLayoutYAxisAnchor? = nil,
@@ -46,7 +39,7 @@ final class ToastPresenter {
             shadowRoom, shadowFall,
         ])
         pile.onClear = { [weak self] in self?.dismissAll() }
-        pile.onAttentionChange = { [weak self] in self?.updateCountdowns() }
+        pile.onAttentionChange = { [weak self] in self?.updateCountdown() }
         for name in [
             NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification,
             NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification,
@@ -77,12 +70,11 @@ final class ToastPresenter {
             guard let toast else { return }
             self?.dismiss(toast)
         }
-        add(toast)
-        armAutoDismiss(toast)
+        add(toast, dismissible: true, countsDown: true)
     }
 
-    private func add(_ toast: ToastView) {
-        pile.add(toast)
+    private func add(_ toast: ToastView, dismissible: Bool, countsDown: Bool) {
+        pile.add(toast, dismissible: dismissible, countsDown: countsDown)
         enter(toast)
     }
 
@@ -106,50 +98,34 @@ final class ToastPresenter {
         return CGVector(dx: edge - view.convert(view.bounds, to: nil).minX, dy: 0)
     }
 
-    private func countsDown(_ toast: ToastView) -> Bool {
-        isPresent() && !pile.isUnfolded && !pile.isHovering && pile.isShowing(toast)
-    }
-
-    // A toast counts down only while it shows in the window you are in, with the pointer off the pile.
-    // Every pause restarts it, so `auto` is always a whole duration of your attention rather than
-    // whatever was left of it.
-    private func armAutoDismiss(_ toast: ToastView) {
-        guard countsDown(toast) else { return waitingForYou.add(toast) }
-        let cancel = clock.schedule(after: dismissAfter) { [weak self, weak toast] in
-            guard let self, let toast else { return }
-            self.countdowns.removeObject(forKey: toast)
-            self.dismiss(toast)
-        }
-        countdowns.setObject(Countdown(cancel: cancel), forKey: toast)
-    }
-
-    private func updateCountdowns() {
-        let counting = countdowns.keyEnumerator().allObjects.compactMap { $0 as? ToastView }
-        for toast in counting where !countsDown(toast) {
-            countdowns.object(forKey: toast)?.cancel()
-            countdowns.removeObject(forKey: toast)
-            waitingForYou.add(toast)
-        }
-        for toast in waitingForYou.allObjects where countsDown(toast) {
-            waitingForYou.remove(toast)
-            armAutoDismiss(toast)
+    // Every pause restarts it, so `auto` is always a whole duration of your attention.
+    private func updateCountdown() {
+        let counting = pile.counting(watched: isPresent()) as? ToastView
+        guard counting.map(ObjectIdentifier.init) != countdown?.toast else { return }
+        countdown?.cancel()
+        countdown = counting.map { toast in
+            let cancel = clock.schedule(after: dismissAfter) { [weak self, weak toast] in
+                guard let self, let toast else { return }
+                self.countdown = nil
+                self.dismiss(toast)
+            }
+            return (ObjectIdentifier(toast), cancel)
         }
     }
 
     private func presenceChanged() {
         pile.refreshHover()
-        updateCountdowns()
+        updateCountdown()
     }
 
     @discardableResult
     func showSticky(
         _ content: ToastContent, actions: [ToastAction], showsClose: Bool = false,
-        autoDismiss: Bool = false
+        autoDismiss: Bool = false, dismissible: Bool = true
     ) -> ToastView {
         dispatchPrecondition(condition: .onQueue(.main))
         let toast = ToastView(content: content, actions: actions, showsClose: showsClose)
-        add(toast)
-        if autoDismiss { armAutoDismiss(toast) }
+        add(toast, dismissible: dismissible, countsDown: autoDismiss)
         return toast
     }
 
@@ -187,10 +163,7 @@ final class ToastPresenter {
         }
     }
 
-    /// Excludes the surface-failure notice, whose only exits are Retry and Close Pane.
-    private var dismissible: [ToastView] {
-        pile.cards.compactMap { $0 as? ToastView }.filter { !$0.isDismissing && $0.onClose != nil }
-    }
+    private var dismissible: [ToastView] { pile.dismissible.compactMap { $0 as? ToastView } }
 
     @discardableResult
     func dismissOldest() -> Bool {
@@ -206,9 +179,6 @@ final class ToastPresenter {
     }
 
     func dismiss(_ toast: ToastView) {
-        countdowns.object(forKey: toast)?.cancel()
-        countdowns.removeObject(forKey: toast)
-        waitingForYou.remove(toast)
         guard !toast.isDismissing else { return }
         toast.isDismissing = true
         leave(toast) { [weak self, weak toast] in

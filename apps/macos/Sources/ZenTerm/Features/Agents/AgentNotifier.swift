@@ -20,10 +20,6 @@ final class AgentNotifier: NSObject {
 
     private override init() { super.init() }
 
-    static func shouldPushNotification(appActive: Bool, enabled: Bool) -> Bool {
-        !appActive && enabled
-    }
-
     func installDelegate() {
         guard isBundled else { return }
         UNUserNotificationCenter.current().delegate = self

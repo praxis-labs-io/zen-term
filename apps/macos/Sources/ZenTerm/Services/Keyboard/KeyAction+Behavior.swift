@@ -55,43 +55,12 @@ extension KeyAction {
         }
     }
 
-    enum OverFloat { case closesFloat, refused, hidesFloat, runs, ignored }
-
     func overFloat(showingScratch: Bool) -> OverFloat {
         if showingScratch, movesShownScratch { return .runs }
         switch self {
         case .toggleFloat, .selectTab, .selectMachine, .selectWorkspace: return .runs
         case .copyToClipboard, .pasteFromClipboard: return .ignored
-        case .command(let command):
-            switch command {
-            case .closePane: return .closesFloat
-            case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
-                .splitVertical, .splitHorizontal, .splitBestFit,
-                .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-                .movePaneLeft, .movePaneRight, .movePaneUp, .movePaneDown, .flipVertical, .flipHorizontal,
-                .equalizePanes, .equalizeAllPanes,
-                .toggleBottomDrawer, .toggleRightDrawer, .toggleFocusMode, .movePaneTo, .movePaneToNewTab,
-                .movePaneToBottomDrawer, .movePaneToRightDrawer,
-                .movePaneToScratch, .movePaneToLayout, .movePaneToFloat:
-                return .refused
-            case .toggleCommandPalette, .toggleWorkspacePicker, .toggleAgentPicker, .openSettings, .reportIssue,
-                .newToolFloat, .renameTab, .renameWorkspace, .moveTabTo:
-                return .hidesFloat
-            case .newTab, .newWindow, .closeTab, .closeWindow, .prevTab, .nextTab,
-                .moveTabLeft, .moveTabRight, .moveWorkspaceUp, .moveWorkspaceDown, .fillScreen, .toggleSidebar,
-                .peekSidebar, .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
-                .toggleScrollMode, .toggleSearch, .searchSelection, .searchNext, .searchPrevious,
-                .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown, .scrollToSelection,
-                .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
-                .writeScreenFile, .writeScreenFileCopy, .writeScreenFileOpen,
-                .dismissToast, .dismissAllToasts,
-                .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine, .closeWorkspace, .newWorkspace,
-                .nextWaitingAgent, .newPageTab, .newPageLeft, .newPageRight, .newPageUp, .newPageDown, .dockFloat:
-                return .runs
-            case .editAddress, .clearPageHistory, .createWorktree, .removeWorktree, .reloadConfig, .checkForUpdates,
-                .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay:
-                return .ignored
-            }
+        case .command(let command): return commandOverFloat(command: command)
         }
     }
 }

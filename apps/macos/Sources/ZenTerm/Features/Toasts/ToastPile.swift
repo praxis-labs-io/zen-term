@@ -4,9 +4,9 @@ import ZenTermCore
 // Every toast and card, folded behind one in front by default and unfolded into a list on a click.
 final class ToastPile: NSView, HoverSuppressing {
     var onAttentionChange: (() -> Void)?
-    private(set) var isUnfolded = false
-    private(set) var cards: [NSView] = []
-    private var leaving: Set<ObjectIdentifier> = []
+    private var pile = NoticePile(notices: [], unfolded: false)
+    private var shown = noticePileView(pile: NoticePile(notices: [], unfolded: false))
+    private var views: [Int64: NSView] = [:]
     private let plates = ChromeTheme.toastRecession.map { Plate(recession: $0) }
     var onClear: (() -> Void)? { didSet { clear.isHidden = onClear == nil } }
     private let listToggle = AppButton(title: ToastPile.showMore, variant: .quietLink)
@@ -62,18 +62,41 @@ final class ToastPile: NSView, HoverSuppressing {
         clickMonitor.map(NSEvent.removeMonitor)
     }
 
-    private var settled: [NSView] { cards.filter { !leaving.contains(ObjectIdentifier($0)) } }
+    var isUnfolded: Bool { pile.unfolded }
 
-    var front: NSView? { settled.last }
+    var cards: [NSView] { pile.notices.compactMap { views[$0.id] } }
 
-    // Front first, then newest to oldest: the order the unfolded list reads in.
-    private var ordered: [NSView] {
-        guard let front else { return [] }
-        return [front] + settled.reversed().filter { $0 !== front }
+    var front: NSView? { ordered.first }
+
+    // The cards that stay, in the order the unfolded list reads in.
+    private var ordered: [NSView] { shown.order.compactMap { views[$0] } }
+
+    // What a dismissal takes, oldest first.
+    var dismissible: [NSView] { shown.dismissible.compactMap { views[$0] } }
+
+    func counting(watched: Bool) -> NSView? {
+        noticePileCounting(pile: pile, watched: watched && !isHovering).flatMap { views[$0] }
     }
 
-    func add(_ card: NSView) {
-        cards.append(card)
+    private static func id(of card: NSView) -> Int64 { Int64(Int(bitPattern: ObjectIdentifier(card))) }
+
+    private func isLeaving(_ card: NSView) -> Bool {
+        let id = Self.id(of: card)
+        return views[id] != nil && !shown.order.contains(id)
+    }
+
+    private func change(_ change: NoticePileChange) {
+        let wasUnfolded = isUnfolded
+        pile = noticePileChanged(pile: pile, change: change)
+        shown = noticePileView(pile: pile)
+        guard isUnfolded != wasUnfolded else { return }
+        listToggle.setTitle(isUnfolded ? Self.showLess : Self.showMore)
+        isUnfolded && foldsOnClickOutside ? watchForClicksOutside() : stopWatchingClicks()
+    }
+
+    func add(_ card: NSView, dismissible: Bool = false, countsDown: Bool = false) {
+        views[Self.id(of: card)] = card
+        change(.arrive(id: Self.id(of: card), dismissible: dismissible, countsDown: countsDown))
         card.wantsLayer = true
         addSubview(card)
         NSLayoutConstraint.activate([
@@ -84,49 +107,38 @@ final class ToastPile: NSView, HoverSuppressing {
     }
 
     func release(_ card: NSView) {
-        guard cards.contains(where: { $0 === card }) else { return }
+        guard views[Self.id(of: card)] != nil else { return }
         let wasShowing = isShowing(card)
-        leaving.insert(ObjectIdentifier(card))
-        if settled.count <= 1 { setUnfolded(false) }
+        change(.leave(id: Self.id(of: card)))
         front.map(raise)
         if wasShowing { raise(card) }
         relayout(animated: true)
     }
 
     func bringForward(_ card: NSView) {
-        guard let index = cards.firstIndex(where: { $0 === card }), !leaving.contains(ObjectIdentifier(card))
-        else { return }
-        cards.append(cards.remove(at: index))
+        change(.bringForward(id: Self.id(of: card)))
         front.map(raise)
         relayout(animated: true)
     }
 
     func remove(_ card: NSView) {
-        let id = ObjectIdentifier(card)
-        cards.removeAll { $0 === card }
-        leaving.remove(id)
-        restingPoses[id] = nil
+        change(.remove(id: Self.id(of: card)))
+        views[Self.id(of: card)] = nil
+        restingPoses[ObjectIdentifier(card)] = nil
         card.removeFromSuperview()
         relayout(animated: true)
     }
 
     func unfold() {
-        guard !isUnfolded, settled.count > 1 else { return }
-        setUnfolded(true)
+        guard !isUnfolded else { return }
+        change(.unfold)
         relayout(animated: true)
     }
 
     func fold() {
         guard isUnfolded else { return }
-        setUnfolded(false)
+        change(.fold)
         relayout(animated: true)
-    }
-
-    private func setUnfolded(_ unfolded: Bool) {
-        guard unfolded != isUnfolded else { return }
-        isUnfolded = unfolded
-        listToggle.setTitle(unfolded ? Self.showLess : Self.showMore)
-        unfolded && foldsOnClickOutside ? watchForClicksOutside() : stopWatchingClicks()
     }
 
     private func raise(_ card: NSView) {
@@ -135,7 +147,7 @@ final class ToastPile: NSView, HoverSuppressing {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isUnfolded, settled.count > 1, let front else { return super.hitTest(point) }
+        guard !isUnfolded, foldedDepth > 0, let front else { return super.hitTest(point) }
         guard foldedArea.contains(convert(point, from: superview)) else { return nil }
         if let hit = super.hitTest(point), Self.isControl(hit, within: front) { return hit }
         return self
@@ -279,7 +291,7 @@ final class ToastPile: NSView, HoverSuppressing {
 
     // Each folded card shrinks onto its plate, so unfolding grows it out of the stack and folding sinks it back.
     private func restack(sparing arriving: NSView?, animated: Bool) {
-        for card in cards where !leaving.contains(ObjectIdentifier(card)) {
+        for card in ordered {
             let id = ObjectIdentifier(card)
             let target = restingTransform(of: card)
             let previous = restingPoses[id] ?? CATransform3DIdentity
@@ -323,7 +335,7 @@ final class ToastPile: NSView, HoverSuppressing {
     func isShowing(_ card: NSView) -> Bool { isUnfolded || card === front }
 
     private func pinLeaving() -> [NSLayoutConstraint] {
-        cards.filter { leaving.contains(ObjectIdentifier($0)) }.map {
+        cards.filter(isLeaving).map {
             $0.topAnchor.constraint(equalTo: topAnchor, constant: $0.frame.minY)
         }
     }
@@ -355,7 +367,7 @@ final class ToastPile: NSView, HoverSuppressing {
             constraints += plates.flatMap { plateConstraints($0, step: 0) }
             return constraints
         }
-        constraints += settled.map { $0.topAnchor.constraint(equalTo: topAnchor) }
+        constraints += ordered.map { $0.topAnchor.constraint(equalTo: topAnchor) }
         let stackBottom = Self.plateDrop * CGFloat(foldedDepth)
         if foldedDepth > 0 {
             constraints += [
@@ -372,7 +384,7 @@ final class ToastPile: NSView, HoverSuppressing {
         return constraints
     }
 
-    private var foldedDepth: Int { min(max(settled.count - 1, 0), plates.count) }
+    private var foldedDepth: Int { Int(shown.depth) }
 
     private func plateConstraints(_ plate: Plate, step: CGFloat) -> [NSLayoutConstraint] {
         guard let front else {
@@ -397,7 +409,7 @@ final class ToastPile: NSView, HoverSuppressing {
         if let index = plates.firstIndex(where: { $0 === view }) {
             return !isUnfolded && index < foldedDepth ? 1 : 0
         }
-        guard !leaving.contains(ObjectIdentifier(view)) else { return nil }
+        guard !isLeaving(view) else { return nil }
         return isUnfolded || view === front ? 1 : 0
     }
 
