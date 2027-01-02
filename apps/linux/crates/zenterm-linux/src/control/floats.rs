@@ -1,7 +1,7 @@
 // Float panes over the control socket: a `float` placement, `pane.dock`, and `pane.move` with `float`.
 
 use super::ops::{Done, Terminals, layout, remove_tab, shown};
-use super::scene::{At, Change, Scene, error};
+use super::scene::{At, Change, Scene, WINDOW, error};
 use crate::chrome::{state::terminal, terminals::parent_address};
 use crate::features::{
     agents::lineage::{self, Lineage},
@@ -10,7 +10,7 @@ use crate::features::{
 use std::collections::HashMap;
 use zenterm_core::{
     control::{
-        ControlError, ControlErrorCode as Code, ControlRequest, PaneAddress, PaneBoundsResult,
+        ControlAddress, ControlError, ControlErrorCode as Code, ControlRequest, PaneBoundsResult,
     },
     layout::Terminal,
     panes::PaneTree,
@@ -84,7 +84,7 @@ pub fn dock_target(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<Lifetime, ControlError> {
-    let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     let (token, address) = binding(sc, at);
     let page = sc.page(at);
     if !page.is_float(at.pane) {
@@ -154,8 +154,7 @@ pub fn dock_failure(failure: ParentFailure) -> ControlError {
 
 /// Docks the float the server now lets outlive its parent, and answers its new bounds.
 pub fn dock(sc: &mut Scene, target: &Lifetime, focus: bool) -> Result<Done, ControlError> {
-    let found = sc.find_pane(&PaneAddress::Token(target.token), &Default::default());
-    let at = found.map_err(|_| {
+    let at = sc.pane_of(target.token).ok_or_else(|| {
         error(
             Code::NotFound,
             format!("Pane {} closed before it docked.", target.token),
@@ -185,7 +184,7 @@ pub fn dock(sc: &mut Scene, target: &Lifetime, focus: bool) -> Result<Done, Cont
 
 /// Records that pane `token` outlives its parent, after a set-back that failed.
 pub fn record_outlives(sc: &mut Scene, token: i64, outlives: bool) {
-    if let Ok(at) = sc.find_pane(&PaneAddress::Token(token), &Default::default()) {
+    if let Some(at) = sc.pane_of(token) {
         sc.page_mut(at.space, at.tab)
             .outlive_parent(at.pane, outlives);
         sc.changes.push(Change::Render);
@@ -253,7 +252,7 @@ pub fn float_target(
             "pane.move takes float alone, with no other place.",
         ));
     }
-    let at = sc.target(a.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     sc.refuse_offline(at.space)?;
     let (token, address) = binding(sc, at);
     let page = sc.page(at);
@@ -360,11 +359,10 @@ pub fn float_back(
     if page.focus == at.pane {
         page.focus = page.tree.focused_leaf;
     }
-    let over_key = sc.shell.spaces[over.space].pages[&over.tab].tab.key;
     if closes {
         remove_tab(sc, at.space, at.tab);
     }
-    let (space, tab) = sc.find_tab(&over_key.to_string())?;
+    let (space, tab) = sc.tab_at(&ControlAddress::tab(WINDOW, over.tab))?;
     let id = at.pane;
     let page = sc.page_mut(space, tab);
     page.add_float(id, held);

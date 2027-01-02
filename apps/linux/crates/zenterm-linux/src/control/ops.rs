@@ -9,7 +9,7 @@ use zenterm_core::{
         ControlAddress, ControlError, ControlErrorCode as Code, ControlErrorDetails,
         ControlRequest, Drawer, PaneAddress, PaneArrangement, PaneBoundsResult, PaneDirection,
         PaneExtent, PaneLayoutResult, PaneSide, TabMoveEntry, TabMoveResult, WireSize,
-        WorkspaceMoveEntry, WorkspaceMoveResult, WorkspaceResult,
+        WorkspaceMoveEntry, WorkspaceMoveResult, WorkspaceResult, unnamed_close_refusal,
     },
     keymap::KeyAction,
     layout::{LayoutDocument, Pane, Record, Terminal, Workspace},
@@ -124,7 +124,7 @@ pub fn workspace_open(
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
     let name = required(req.args.workspace.as_ref(), "workspace", "workspace.open")?;
-    let space = sc.find_workspace(name)?;
+    let space = sc.workspace_at(name)?;
     if req.args.focus == Some(true) {
         sc.shell.selected = space;
         sc.changes.extend([Change::Render, Change::Present]);
@@ -138,9 +138,9 @@ pub fn workspace_open(
 pub fn workspace_switch(
     sc: &mut Scene,
     req: &ControlRequest,
-    facts: &Terminals,
+    _: &Terminals,
 ) -> Result<Done, ControlError> {
-    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref(), facts)?;
+    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref())?;
     sc.shell.selected = space;
     sc.changes.extend([Change::Render, Change::Present]);
     Done::empty()
@@ -149,10 +149,10 @@ pub fn workspace_switch(
 pub fn workspace_rename(
     sc: &mut Scene,
     req: &ControlRequest,
-    facts: &Terminals,
+    _: &Terminals,
 ) -> Result<Done, ControlError> {
     let title = required(req.args.title.as_ref(), "title", "workspace.rename")?;
-    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref(), facts)?;
+    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref())?;
     sc.shell.spaces[space].workspace.pinned_name = LayoutDocument::given_name(title);
     sc.changes.push(Change::Render);
     Done::empty()
@@ -161,7 +161,7 @@ pub fn workspace_rename(
 pub fn workspace_move(
     sc: &mut Scene,
     req: &ControlRequest,
-    facts: &Terminals,
+    _: &Terminals,
 ) -> Result<Done, ControlError> {
     let step = *required(req.args.step.as_ref(), "step", "workspace.move")?;
     if step == 0 {
@@ -170,7 +170,7 @@ pub fn workspace_move(
             "workspace.move needs a step other than 0.",
         ));
     }
-    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref(), facts)?;
+    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref())?;
     sc.refuse_offline(space)?;
     let machine = sc.shell.spaces[space]
         .machine
@@ -213,22 +213,9 @@ pub fn workspace_move(
     })
 }
 
-fn no_fallback(req: &ControlRequest, target: bool) -> Result<(), ControlError> {
-    let caller = req
-        .caller
-        .as_ref()
-        .is_some_and(|c| c.pane.is_some() || c.terminal.is_some());
-    if target || caller {
-        Ok(())
-    } else {
-        Err(error(
-            Code::BadRequest,
-            format!(
-                "{} needs its target named: outside a pane it closes nothing.",
-                req.cmd.wire_name()
-            ),
-        ))
-    }
+fn refuse_unnamed(req: &ControlRequest, names_target: bool) -> Result<(), ControlError> {
+    let has_caller = req.caller.as_ref().is_some_and(|c| c.pane.is_some());
+    unnamed_close_refusal(req.cmd, names_target, has_caller).map_or(Ok(()), Err)
 }
 
 pub fn workspace_close(
@@ -236,8 +223,8 @@ pub fn workspace_close(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
-    no_fallback(req, req.args.workspace.is_some())?;
-    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref(), facts)?;
+    refuse_unnamed(req, req.args.workspace.is_some())?;
+    let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref())?;
     if sc.shell.spaces.len() == 1 {
         return Err(error(Code::Refused, "It is the window's last workspace."));
     }
@@ -265,9 +252,9 @@ pub fn workspace_close(
 pub fn tab_select(
     sc: &mut Scene,
     req: &ControlRequest,
-    facts: &Terminals,
+    _: &Terminals,
 ) -> Result<Done, ControlError> {
-    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref(), facts)?;
+    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref())?;
     sc.shell.selected = space;
     sc.shell.spaces[space].tabs.select(tab);
     sc.changes.extend([Change::Render, Change::Present]);
@@ -277,21 +264,17 @@ pub fn tab_select(
 pub fn tab_rename(
     sc: &mut Scene,
     req: &ControlRequest,
-    facts: &Terminals,
+    _: &Terminals,
 ) -> Result<Done, ControlError> {
     let title = required(req.args.title.as_ref(), "title", "tab.rename")?;
-    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref(), facts)?;
+    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref())?;
     sc.page_mut(space, tab).tab.name = LayoutDocument::given_name(title);
     sc.changes.push(Change::Render);
     Done::empty()
 }
 
-pub fn tab_move(
-    sc: &mut Scene,
-    req: &ControlRequest,
-    facts: &Terminals,
-) -> Result<Done, ControlError> {
-    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref(), facts)?;
+pub fn tab_move(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<Done, ControlError> {
+    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref())?;
     sc.refuse_offline(space)?;
     let id = ControlAddress::tab(WINDOW, tab);
     let landed = match (req.args.step, req.args.workspace.as_deref()) {
@@ -305,7 +288,7 @@ pub fn tab_move(
             space
         }
         (None, Some(workspace)) => {
-            let into = sc.find_workspace(workspace)?;
+            let into = sc.workspace_at(workspace)?;
             if into == space {
                 return Err(error(
                     Code::Refused,
@@ -406,8 +389,8 @@ pub fn tab_close(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
-    no_fallback(req, req.args.tab.is_some())?;
-    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref(), facts)?;
+    refuse_unnamed(req, req.args.tab.is_some())?;
+    let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref())?;
     close_tab(sc, req, facts, space, tab, &[])
 }
 
@@ -448,7 +431,7 @@ pub fn pane_can_split(
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
     let dir = *required(req.args.dir.as_ref(), "dir", "pane.can_split")?;
-    let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     tiled(sc, at, "pane.can_split")?;
     room(sc, at, axis(dir))?;
     Done::empty()
@@ -459,7 +442,7 @@ pub fn pane_focus(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
-    let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     shown(sc, at, true);
     Done::empty()
 }
@@ -469,23 +452,10 @@ pub fn pane_close(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
-    no_fallback(req, req.args.pane.is_some())?;
-    let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
-    let caller = sc.caller(req.caller.as_ref(), facts).ok().flatten();
-    let machine = |at: At| {
-        sc.shell.spaces[at.space]
-            .machine
-            .as_ref()
-            .map(|m| m.id.as_str())
-    };
-    let parented = caller
-        .filter(|&c| machine(c) == machine(at))
-        .is_some_and(|c| {
-            let record = sc.page(at).terminals[&at.pane].record.as_ref();
-            record
-                .and_then(|r| r.parent)
-                .is_some_and(|p| Some(p) == sc.lineage_token(c, facts))
-        });
+    refuse_unnamed(req, req.args.pane.is_some())?;
+    let at = sc.target(req, facts)?;
+    let caller = sc.caller(req.caller.as_ref()).ok().flatten();
+    let parented = caller.is_some_and(|caller| sc.started(caller, at, facts));
     let spared = if parented { vec![at.pane] } else { vec![] };
     let slot = sc.page(at).slot(at.pane);
     if slot.is_some_and(|s| s != Slot::Scratch) {
@@ -633,7 +603,7 @@ pub fn pane_arrange(
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
     let arrangement = *required(req.args.arrangement.as_ref(), "arrangement", "pane.arrange")?;
-    let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     let cmd = match arrangement {
         PaneArrangement::FlipVertical => C::FlipVertical,
         PaneArrangement::FlipHorizontal => C::FlipHorizontal,
@@ -666,7 +636,7 @@ pub fn pane_move(
             "ZenTerm for Linux moves a pane with toward or float only.",
         ));
     };
-    let at = sc.target(a.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     let cmd = match toward {
         PaneSide::Left => C::MovePaneLeft,
         PaneSide::Right => C::MovePaneRight,
@@ -697,7 +667,7 @@ pub fn pane_resize(
             "A size is a fraction above 0 and at most 1, or points above 0.",
         ));
     }
-    let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
+    let at = sc.target(req, facts)?;
     tiled(sc, at, "pane.resize")?;
     if sc.page(at).zoom {
         return Err(error(Code::Refused, "Its tab is in Focus Mode."));
@@ -797,19 +767,15 @@ pub fn slot_of(req: &ControlRequest) -> Result<Slot, ControlError> {
     }
 }
 
-pub fn slot_target(
-    sc: &mut Scene,
-    req: &ControlRequest,
-    facts: &Terminals,
-) -> Result<SlotTarget, ControlError> {
+pub fn slot_target(sc: &mut Scene, req: &ControlRequest) -> Result<SlotTarget, ControlError> {
     let slot = slot_of(req)?;
     let (space, tab) = match (req.args.tab.as_deref(), req.args.workspace.as_deref()) {
-        (Some(tab), _) => sc.find_tab(tab)?,
+        (Some(tab), _) => sc.tab_at(tab)?,
         (None, Some(workspace)) => {
-            let space = sc.find_workspace(workspace)?;
+            let space = sc.workspace_at(workspace)?;
             (space, sc.shell.spaces[space].active())
         }
-        (None, None) => sc.tab_target(None, req.caller.as_ref(), facts)?,
+        (None, None) => sc.tab_target(None, req.caller.as_ref())?,
     };
     let existing = sc.shell.spaces[space].pages[&tab].panels[slot as usize];
     if existing.is_none() {
@@ -877,6 +843,15 @@ pub fn fill_slot(
     true
 }
 
+/// The pane `zen list` shows by `address`, its number or its terminal's address.
+pub fn listed_pane(sc: &Scene, address: &PaneAddress) -> Result<At, ControlError> {
+    let (at, shown) = match address {
+        PaneAddress::Token(token) => (sc.pane_of(*token), token.to_string()),
+        PaneAddress::Name(address) => (sc.pane_at(address), address.clone()),
+    };
+    at.ok_or_else(|| error(Code::NotFound, format!("There is no pane {shown}.")))
+}
+
 /// Shows a terminal zen started where its `zen.place` label asks, and answers the pane's token.
 pub fn place(
     sc: &mut Scene,
@@ -887,7 +862,7 @@ pub fn place(
     focus: bool,
     facts: &Terminals,
 ) -> Result<i64, ControlError> {
-    if let Ok(at) = sc.find_pane(&PaneAddress::Name(address.to_string()), facts) {
+    if let Some(at) = sc.pane_at(address) {
         let (shown_token, _) = sc.binding(sc.page(at), at.pane);
         if focus {
             shown(sc, at, true);
@@ -897,8 +872,7 @@ pub fn place(
     let machine = address.split_once('/').map(|(machine, _)| machine);
     let parent = labels.get("zen.parent").and_then(|parent| {
         let named = crate::chrome::terminals::parent_address(address, parent);
-        let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
-        sc.lineage_token(at, facts)
+        sc.lineage_token(sc.pane_at(&named)?, facts)
     });
     let name = labels.get("zen.name").cloned();
     let outlives_parent = labels.contains_key("zen.outlive-parent");
@@ -938,7 +912,7 @@ pub fn place(
             Some((machine, _)) => format!("{machine}/{beside}"),
             None => beside.to_string(),
         };
-        let next_to = sc.find_pane(&PaneAddress::Name(beside), facts)?;
+        let next_to = listed_pane(sc, &PaneAddress::Name(beside))?;
         tiled(sc, next_to, "A split")?;
         room(sc, next_to, axis(dir))?;
         let (new_leaf, new_split) = (sc.shell.mint(), sc.shell.mint());

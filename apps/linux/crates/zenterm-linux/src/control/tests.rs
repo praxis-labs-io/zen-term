@@ -1588,6 +1588,38 @@ fn a_page_opened_with_a_name_lists_its_name_and_opener_and_answers_to_the_name()
     assert_eq!(closed["ok"], true, "{closed}");
 }
 
+// Panes t2 and t3, each with a helper named review: t4 is t2's and t5 is t3's.
+fn two_parents_with_a_helper_named_review() -> Rig {
+    let mut rig = Rig::new();
+    let helper =
+        |parent: &str| json!({"zen.place": "tab", "zen.name": "review", "zen.parent": parent});
+    for (address, token, labels) in [
+        ("t2", 2, json!({"zen.place": "tab"})),
+        ("t3", 3, json!({"zen.place": "tab"})),
+        ("t4", 4, helper("t2")),
+        ("t5", 5, helper("t3")),
+    ] {
+        rig.zen_terminal(address, token, labels);
+        rig.ok("pane.place", json!({"pane": address}));
+    }
+    rig
+}
+
+#[test]
+fn a_name_two_panes_have_reaches_the_callers_own() {
+    let mut rig = two_parents_with_a_helper_named_review();
+    for (caller, own) in [(2, 4), (3, 5)] {
+        let focused = rig.send_as(caller, "pane.focus", json!({"pane": "review"}));
+        assert_eq!(focused["ok"], true, "{focused}");
+        let world = rig.world.lock().unwrap();
+        let page = world.shell.page();
+        assert_eq!(page.terminals[&page.focus].pane, Some(own));
+    }
+    let stranger = rig.send_as(1, "pane.focus", json!({"pane": "review"}));
+    assert_eq!(stranger["error"]["code"], "ambiguous", "{stranger}");
+    assert_eq!(stranger["error"]["message"], "2 panes are named review.");
+}
+
 #[test]
 fn a_caller_no_pane_holds_still_closes_a_terminal() {
     let mut rig = Rig::new();

@@ -553,7 +553,7 @@ Asks a person the question a machine login's ssh asks, in that login's card, and
 - The window's last workspace or tab is `refused` even with `force`, and the answer has no `details`.
 - `pane.close` on a page in a drawer is a `bad_request`, as it is for a terminal there.
 - `workspace.open` finds only a workspace that is open. One that is only in the workspaces file is `not_found`.
-- A name that two open panes have is `ambiguous`, even when one is the caller's own. A folder has to be spelled as `view` gives it.
+- A folder has to be spelled as `view` gives it, apart from `.`, `..` and a trailing slash. A link to it is `not_found`.
 - **Every caller's pane is held to an agent's rule for pages,** a shell's too. It can use only pages that it, or a pane below it, opened, and those pages have a store of their own.
 - `workspace.move` answers the workspaces of every machine, without `machine` or `worktree`.
 - `view` never has `environment`, `worktree`, `file` or `parent_address`, and a drawer, Scratch or float has no `bounds`.

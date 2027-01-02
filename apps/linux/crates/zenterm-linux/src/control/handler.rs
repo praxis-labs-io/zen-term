@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use zenterm_core::control::{
     ControlCommand as Cmd, ControlEndpoint, ControlError, ControlErrorCode as Code, ControlRequest,
     ControlResponse, ControlWire, PaneAddress, PaneResult, PaneRunResult, ViewServer,
+    relayed_refusal,
 };
 use zenterm_server_client::RunRequest;
 
@@ -111,34 +112,10 @@ pub(super) fn not_on_linux(cmd: Cmd) -> ControlError {
     )
 }
 
-// The Mac's `RelayedCallerScope` for an app whose pages no other machine opens, so a relayed request never acts on a
-// pane here.
-fn relayed_refusal(req: &ControlRequest) -> Option<ControlError> {
+// No machine opens a page here, so a relayed request acts on nothing.
+fn relayed(req: &ControlRequest) -> Option<ControlError> {
     req.caller.as_ref()?.terminal.as_ref()?;
-    match req.cmd {
-        Cmd::PaneClose
-        | Cmd::PageNavigate
-        | Cmd::PageRead
-        | Cmd::PageEval
-        | Cmd::PageConsole
-        | Cmd::PageWait => {
-            let named = match &req.args.pane {
-                Some(PaneAddress::Token(token)) => format!("Pane {token}"),
-                Some(PaneAddress::Name(name)) => format!("Pane {name}"),
-                None => "This pane".to_string(),
-            };
-            Some(error(
-                Code::NotFound,
-                format!("{named} is not a page this pane opened."),
-            ))
-        }
-        Cmd::PageOpen | Cmd::PaneSnapshot | Cmd::PageResize => Some(not_on_linux(req.cmd)),
-        _ => Some(error(
-            Code::Refused,
-            "From another machine, zen reaches only the pages its pane opened: open, navigate, read, eval, console, \
-             wait, snapshot, resize and close.",
-        )),
-    }
+    relayed_refusal(req.cmd, req.args.pane.as_ref(), false).or_else(|| Some(not_on_linux(req.cmd)))
 }
 
 impl<S: Server, M: Main> Handler<S, M> {
@@ -185,7 +162,7 @@ impl<S: Server, M: Main> Handler<S, M> {
     }
 
     pub fn handle(&self, req: &ControlRequest) -> Result<Value, ControlError> {
-        if let Some(refusal) = relayed_refusal(req) {
+        if let Some(refusal) = relayed(req) {
             return Err(refusal);
         }
         let facts = self.facts();
@@ -194,7 +171,7 @@ impl<S: Server, M: Main> Handler<S, M> {
                 let (req, view) = (req.clone(), self.view.clone());
                 let result = self.main.call(Box::new(move |sc| {
                     let only = match &req.args.pane {
-                        Some(address) => Some(sc.find_pane(address, &facts)?),
+                        Some(address) => Some(ops::listed_pane(sc, address)?),
                         None => None,
                     };
                     Ok::<_, ControlError>(sc.view(view, &facts, only))
@@ -219,7 +196,7 @@ impl<S: Server, M: Main> Handler<S, M> {
             Cmd::PaneArrange => self.apply(req, facts, ops::pane_arrange),
             Cmd::Action => self.apply(req, facts, ops::action),
             Cmd::PanePlace => self.place(req, facts),
-            Cmd::PaneDrawer | Cmd::PaneScratch => self.slot(req, facts),
+            Cmd::PaneDrawer | Cmd::PaneScratch => self.slot(req),
             _ => super::pages::handle(self, req, facts),
         }
     }
@@ -336,12 +313,11 @@ impl<S: Server, M: Main> Handler<S, M> {
         }
     }
 
-    fn slot(&self, req: &ControlRequest, facts: Terminals) -> Result<Value, ControlError> {
+    fn slot(&self, req: &ControlRequest) -> Result<Value, ControlError> {
         let asked = req.clone();
-        let known = facts.clone();
         let target = self
             .main
-            .call(Box::new(move |sc| ops::slot_target(sc, &asked, &known)))??;
+            .call(Box::new(move |sc| ops::slot_target(sc, &asked)))??;
         let focus = req.args.focus == Some(true);
         if let Some(at) = target.existing {
             if req.args.command.is_some() {
