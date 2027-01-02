@@ -1192,7 +1192,6 @@ mod tests {
         }
         let numbered: Vec<_> = items
             .iter()
-            .filter(|i| !matches!(i.target, Target::Action(KeyAction::Command(_))))
             .filter(|i| i.title.starts_with("Select ") || i.title.starts_with("Show "))
             .map(|i| format!("{}: {}", i.title, keys(i)))
             .collect();
@@ -1204,6 +1203,7 @@ mod tests {
                 "Select Workspace 1: Alt+1",
                 "Select Workspace 2: Alt+2",
                 "Select Tab 1: Ctrl+1",
+                "Select All: Ctrl+Alt+A",
             ]
         );
         for item in &items {
