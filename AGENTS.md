@@ -72,8 +72,7 @@ Look in `core/` before you write a rule. It may be there.
 | `planning/research/`, `planning/evals/` | dated reports. Write a new one instead of editing an old one |
 
 - **Nothing in `planning/` says what the app does today.** It is as public as the rest of the repo.
-- **Link a new doc from the guide of its part,** or from here. Add a folder only for a kind of doc none of these holds.
+- **Add a folder only for a kind of doc none of these holds.**
 - **One rule, one place.** If a check enforces it, its message explains it and no doc repeats it.
 - **Moving a file in `docs/` breaks links outside this repo.**
-- **No ticket numbers outside `planning/`.** People who read the docs can't open them.
 - [Contributing](docs/CONTRIBUTING.md) is for people outside the project. Where the two disagree, this file wins, and one of them is a bug.

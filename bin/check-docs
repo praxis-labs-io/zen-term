@@ -22,13 +22,14 @@ LISTED_BY_FOLDER = NAMES_OTHER_TIMES + ("planning/product",)
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 URL = re.compile(r"\w+://\S+")
+BOLD_MARK = re.compile(r"^\*\*|\*\*\.?$")
 WORD = re.compile(r"[^\s`'\"()\[\]|,;:#=]+")
 PLACEHOLDER = re.compile(r"[<>*{}$]|X\.Y|YYYY")
 BARE_FILE = re.compile(r"[\w.+-]+\.(?:swift|rs|mjs|md)")
 TICKET = re.compile(r"\bZEN-\d+")
 LISTED_FOLDER = re.compile(r"`([^`]+)/`")
 STATUS = re.compile(r"\*\*[^*]*\b\d{4}-\d{2}-\d{2}\b")
-REASON = re.compile(r"^\*\*Why it stopped:\*\*(?: *\S|\n+- \S)", re.MULTILINE)
+REASON = re.compile(r"^\*\*Why it stopped:\*\*(?: *\S|\n+(?!\*\*)\S)", re.MULTILINE)
 
 
 def folder_of(path):
@@ -80,6 +81,12 @@ class Docs:
                     home = "the guide of the part it is about" if path == GUIDE else "that part's docs/ folder"
                     yield "{} has {} words and its limit is {}: move detail to {}.".format(path, words, limit, home)
 
+    def places(self, path, name):
+        """Returns the paths from the root that name could mean in the doc at path. Only a file is looked up from a part."""
+        above = path.split("/")[:-1] if "." in name else []
+        bases = ["/".join(above[:depth] + [""]) for depth in range(len(above) + 1)]
+        return [base + name for base in bases if base + name.partition("/")[0] in self.folders]
+
     def names(self):
         missing, rooted = [], []
         for path in self.outside(*NAMES_OTHER_TIMES):
@@ -89,16 +96,17 @@ class Docs:
                 if target not in self.files | self.folders | ROOT_DOCS
             ]
             for word in WORD.findall(URL.sub("", LINK.sub("", text))):
-                word = word.rstrip("./")
+                word = BOLD_MARK.sub("", word).rstrip("./")
                 if PLACEHOLDER.search(word) or word.startswith("vendor/"):
                     continue
-                if "/" in word and word.partition("/")[0] in self.folders:
-                    if word not in self.files | self.folders:
-                        rooted.append((path, word))
+                if "/" in word:
+                    places = self.places(path, word)
+                    if places and not self.files.union(self.folders).intersection(places):
+                        rooted.append((path, word, places))
                 elif BARE_FILE.fullmatch(word) and word not in self.file_names:
                     missing.append((path, word))
-        made = ignored([name for _, name in rooted])
-        missing += [(path, name) for path, name in rooted if name not in made]
+        made = ignored([place for _, _, places in rooted for place in places])
+        missing += [(path, name) for path, name, places in rooted if not made.intersection(places)]
         for path, name in missing:
             yield "{} names {}, which does not exist: name the file that replaced it, or link to it if it is in another repo.".format(path, name)
 
