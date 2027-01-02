@@ -118,9 +118,6 @@ impl Scene<'_> {
         let held = &page.terminals[&at.pane];
         let is_page = held.page.is_some();
         let recorded = held.record.as_ref().is_some_and(|r| r.outlives_parent);
-        let reports_agent = self
-            .fact(at, facts)
-            .is_some_and(|fact| fact.agent.is_some());
         FamilyPane {
             id: at.pane,
             window: WINDOW,
@@ -131,7 +128,7 @@ impl Scene<'_> {
             is_busy: self.is_busy(at, facts),
             is_visible: !page.in_float_slot(at.pane) || page.floating == Some(at.pane),
             is_page,
-            runs_agent: reports_agent || self.names.attention.report(at.pane).is_some(),
+            runs_agent: self.agents.runs(at.pane) || self.names.attention.report(at.pane).is_some(),
         }
     }
 

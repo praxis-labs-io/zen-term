@@ -8,7 +8,9 @@ use crate::chrome::{
     state::{Machine, Shell},
     terminals::{self, Fact, Foreground, TerminalReports},
 };
-use crate::features::{agents::attention::AttentionTracker, tabs::names::Names};
+use crate::features::{
+    agents::attention::AttentionTracker, agents::lineage::LiveAgents, tabs::names::Names,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -189,6 +191,7 @@ impl Server for Arc<FakeServer> {
 struct World {
     shell: Shell,
     bound: HashMap<i64, Binding>,
+    agents: LiveAgents,
     changes: Vec<Change>,
 }
 
@@ -201,12 +204,18 @@ impl Main for FakeMain {
         work: Box<dyn FnOnce(&mut Scene) -> R + Send>,
     ) -> Result<R, ControlError> {
         let mut world = self.0.lock().unwrap();
-        let World { shell, bound, .. } = &mut *world;
+        let World {
+            shell,
+            bound,
+            agents,
+            ..
+        } = &mut *world;
         let (reports, attention) = (TerminalReports::default(), AttentionTracker::default());
         let mut scene = Scene {
             shell,
             bound,
             names: Names::new(&reports, &attention),
+            agents,
             size: (1200., 800.),
             changes: vec![],
         };
@@ -243,6 +252,7 @@ impl Rig {
                     address: Some("t1".into()),
                 },
             )]),
+            agents: LiveAgents::default(),
             changes: vec![],
         }));
         let server = Arc::new(FakeServer::default());
@@ -1272,6 +1282,35 @@ fn a_child_that_outlives_its_parent_keeps_no_close_from_running() {
 }
 
 #[test]
+fn a_busy_float_refuses_a_close_only_when_no_agent_above_it_is_left() {
+    for agent_left in [true, false] {
+        let mut rig = rig_with_an_agent();
+        rig.zen_terminal(
+            "t8",
+            32,
+            json!({"zen.place": "right:t1", "zen.parent": "t1", "zen.outlive-parent": "1"}),
+        );
+        rig.ok("pane.place", json!({"pane": "t8"}));
+        let key = tabs(&rig.view())[0]["key"].clone();
+        let labels = json!({"zen.place": "float", "zen.tab": key, "zen.parent": "t8", "zen.name": "dev", "zen.outlive-parent": "1"});
+        rig.zen_terminal("t7", 31, labels);
+        rig.ok("pane.place", json!({"pane": "t7"}));
+        run_in(&rig, "t7", "vite");
+        if agent_left {
+            let mut world = rig.world.lock().unwrap();
+            let pane = world.shell.pane_at("t8").unwrap();
+            world.agents.reported(pane);
+        }
+        if agent_left {
+            rig.ok("pane.close", json!({"pane": 1}));
+        } else {
+            let refused = rig.refused("pane.close", json!({"pane": 1}));
+            assert_eq!(refused["message"], "Closing pane 1 would stop dev.");
+        }
+    }
+}
+
+#[test]
 fn the_last_tab_closes_the_window_only_with_force_and_leaves_one_new_workspace() {
     let only = tabs(&Rig::new().view())[0]["id"].clone();
     let only = only.as_str().unwrap();
@@ -1315,11 +1354,17 @@ fn a_person_closing_a_pane_hears_of_the_child_it_stops() {
     let (parent, child) = (pane(&world, "t8"), pane(&world, "t9"));
     let attention = AttentionTracker::default();
     let facts = last_heard(&world.shell, &reports);
-    let World { shell, bound, .. } = &mut *world;
+    let World {
+        shell,
+        bound,
+        agents,
+        ..
+    } = &mut *world;
     let scene = Scene {
         shell,
         bound,
         names: Names::new(&reports, &attention),
+        agents,
         size: (1200., 800.),
         changes: vec![],
     };

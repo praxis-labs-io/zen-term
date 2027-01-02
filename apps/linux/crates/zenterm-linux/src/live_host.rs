@@ -16,7 +16,6 @@ use crate::features::{
     pages::page_folders::PageFolders,
     panes::pane_view::{PaneHost, ProbeDone},
     sidebar::workspace_order::Listed,
-    tabs::names::Names,
     tool_floats::tool_floats::{Launch, Ran},
 };
 use crate::instance_lock::InstanceLock;
@@ -51,6 +50,7 @@ const STARTING_WAITS: u8 = 10;
 const RETRY: Duration = Duration::from_secs(1);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
 const CLOSING_WRITE: Duration = Duration::from_secs(5);
+const STARTING_CHECK: Duration = Duration::from_millis(20);
 // How long the Mac's `ToolFloatLaunch` lets a tool float's lookup run.
 const PROBE_TIMEOUT: u64 = 30;
 
@@ -388,11 +388,16 @@ impl Inner {
     }
 
     fn end(&self, address: String, by_user: bool) {
-        let client = self.client.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = client.kill(&address, by_user) {
-                eprintln!("ending {address}: {e}");
-            }
+        let (client, app) = (self.client.clone(), gtk4::gio::Application::default());
+        let hold = app.map(|app| app.hold());
+        glib::spawn_future_local(async move {
+            let _hold = hold;
+            let kill = move || {
+                if let Err(e) = client.kill(&address, by_user) {
+                    eprintln!("ending {address}: {e}");
+                }
+            };
+            let _ = gtk4::gio::spawn_blocking(kill).await;
         });
     }
 
@@ -799,7 +804,9 @@ impl PaneHost for LiveHost {
         let mut tools = self.0.tools.borrow_mut();
         let tools = tools.drain().filter_map(|(_, m)| Some((m.address?, false)));
         let ending: Vec<(String, bool)> = panes.chain(tools).collect();
-        let client = self.0.client.clone();
+        let (inner, client) = (self.0.clone(), self.0.client.clone());
+        let mut closed = inner.starting.borrow().clone();
+        closed.retain(|id| !shell.holds(*id));
         glib::spawn_future_local(async move {
             let _hold = hold;
             let write = move || {
@@ -819,31 +826,20 @@ impl PaneHost for LiveHost {
                 }
             };
             let _ = gtk4::gio::spawn_blocking(write).await;
+            let deadline = Instant::now() + CLOSING_WRITE;
+            let starts = |id: &i64| inner.starting.borrow().contains(id);
+            while closed.iter().any(starts) && Instant::now() < deadline {
+                glib::timeout_future(STARTING_CHECK).await
+            }
         });
     }
 }
 
 fn enter(ui: &Rc<Window>, inner: &Rc<Inner>, work: &mut dyn FnMut(&mut Scene)) {
-    let bound = inner.bindings();
-    let rect = ui.rect();
-    let size = if rect.width > 0. && rect.height > 0. {
-        (rect.width, rect.height)
-    } else {
-        (1100., 720.)
-    };
-    let changes = {
-        let mut shell = ui.shell.borrow_mut();
-        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
-        let mut scene = Scene {
-            shell: &mut shell,
-            bound: &bound,
-            names: Names::new(&terminals, &attention),
-            size,
-            changes: vec![],
-        };
-        work(&mut scene);
-        scene.changes
-    };
+    let changes = ui.with_scene(&inner.bindings(), |scene| {
+        work(scene);
+        std::mem::take(&mut scene.changes)
+    });
     let mut render = false;
     for change in changes {
         match change {

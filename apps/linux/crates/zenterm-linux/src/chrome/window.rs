@@ -9,6 +9,7 @@ use super::{
     store::{self, LayoutStore, LocalStore},
     terminals::{self, Fact, Status, TerminalReports},
 };
+use crate::control::scene::{Binding, Scene};
 use crate::features::machines::machine_appearance::{self, MachineAppearances};
 use crate::features::{
     agents::attention::{AgentState, AttentionTracker},
@@ -1197,6 +1198,28 @@ impl Window {
     pub(crate) fn named<R>(&self, read: impl FnOnce(&Names) -> R) -> R {
         let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
         read(&Names::new(&terminals, &attention))
+    }
+    /// Runs `work` on the shell, with what the app last heard of each terminal and agent. `bound` has the token and
+    /// terminal of each mounted pane.
+    pub(crate) fn with_scene<R>(
+        &self,
+        bound: &HashMap<i64, Binding>,
+        work: impl FnOnce(&mut Scene) -> R,
+    ) -> R {
+        let rect = self.rect();
+        let drawn = rect.width > 0. && rect.height > 0.;
+        let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
+        work(&mut Scene {
+            shell: &mut self.shell.borrow_mut(),
+            bound,
+            names: Names::new(&terminals, &attention),
+            agents: &self.live_agents.borrow(),
+            size: match drawn {
+                true => (rect.width, rect.height),
+                false => (1100., 720.),
+            },
+            changes: vec![],
+        })
     }
     // A title can change many times a second, so each label changes in place and nothing is rebuilt.
     pub(crate) fn show_names(self: &Rc<Self>) {

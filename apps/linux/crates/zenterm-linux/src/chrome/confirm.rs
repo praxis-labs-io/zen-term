@@ -6,10 +6,7 @@ use crate::control::{
     ops::Terminals,
     scene::{At, Scene},
 };
-use crate::features::{
-    palette::palette_frame::{FILL_FRACTION, float_area},
-    tabs::names::Names,
-};
+use crate::features::palette::palette_frame::{FILL_FRACTION, float_area};
 use gtk4::{
     Orientation::{Horizontal, Vertical},
     gdk,
@@ -198,17 +195,8 @@ impl Window {
     }
 
     fn read_close<R>(&self, read: impl FnOnce(&Scene, &Terminals) -> R) -> R {
-        let mut shell = self.shell.borrow_mut();
-        let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
-        let facts = last_heard(&shell, &terminals);
-        let scene = Scene {
-            shell: &mut shell,
-            bound: &HashMap::new(),
-            names: Names::new(&terminals, &attention),
-            size: (0., 0.),
-            changes: vec![],
-        };
-        read(&scene, &facts)
+        let facts = last_heard(&self.shell.borrow(), &self.terminals.borrow());
+        self.with_scene(&HashMap::new(), |scene| read(scene, &facts))
     }
 
     fn close_target(&self, subject: &Subject) -> Option<Target> {

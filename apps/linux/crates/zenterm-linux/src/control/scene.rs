@@ -1,6 +1,8 @@
 use crate::chrome::state::{Page, Shell, Slot};
 use crate::chrome::terminals::parent_address;
-use crate::features::{machines::offline_gate::OfflineAction, tabs::names::Names};
+use crate::features::{
+    agents::lineage::LiveAgents, machines::offline_gate::OfflineAction, tabs::names::Names,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use zenterm_core::{
@@ -128,6 +130,7 @@ pub struct Scene<'a> {
     pub shell: &'a mut Shell,
     pub bound: &'a HashMap<i64, Binding>,
     pub names: Names<'a>,
+    pub agents: &'a LiveAgents,
     pub size: (f64, f64),
     pub changes: Vec<Change>,
 }
