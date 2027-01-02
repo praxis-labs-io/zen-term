@@ -1,0 +1,32 @@
+diff --git i/src/Surface.zig w/src/Surface.zig
+index 58b8918c2..87e173801 100644
+--- i/src/Surface.zig
++++ w/src/Surface.zig
+@@ -3770,12 +3770,11 @@ pub fn scrollCallback(
+         }
+ 
+         // We scroll by the number of rows in the offset and save the remainder
+-        const amount = poff / cell_size;
++        const amount = @trunc(poff / cell_size);
+         assert(@abs(amount) >= 1);
+         self.mouse.pending_scroll_y = poff - (amount * cell_size);
+ 
+-        // Round towards zero.
+-        const delta: isize = @intFromFloat(@trunc(amount));
++        const delta: isize = @intFromFloat(amount);
+         assert(@abs(delta) >= 1);
+ 
+         break :y .{ .delta = delta };
+@@ -3795,10 +3794,10 @@ pub fn scrollCallback(
+             break :x .{};
+         }
+ 
+-        const amount = poff / cell_size;
++        const amount = @trunc(poff / cell_size);
+         assert(@abs(amount) >= 1);
+         self.mouse.pending_scroll_x = poff - (amount * cell_size);
+-        const delta: isize = @intFromFloat(@trunc(amount));
++        const delta: isize = @intFromFloat(amount);
+         assert(@abs(delta) >= 1);
+         break :x .{ .delta = delta };
+     };
