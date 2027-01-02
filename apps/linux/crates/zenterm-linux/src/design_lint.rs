@@ -514,7 +514,7 @@ fn scan(file: &str, source: &str) -> (Vec<Violation>, Vec<String>) {
     (violations, shipped.test_modules)
 }
 
-fn sources(root: &Path) -> Vec<PathBuf> {
+pub fn sources(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {

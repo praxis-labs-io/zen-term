@@ -1,23 +1,25 @@
 use super::{
-    attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css::{self, IconButtonSize},
-    dnd::{self, Payload},
-    floats::LineageKeys,
-    identity::{self, Running},
     keycap,
-    lineage::LiveAgents,
-    names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
-    pages,
-    palette::{self, Kind, Palette},
-    pane_view::{Content, PaneHost, Preview},
-    sidebar::{self, AgentRow, Key, MachineFilter},
-    split_view::{self, SplitView},
     state::{Effect, Page, Shell, Slot},
     store::{self, LayoutStore, LocalStore},
     terminals::{self, Fact, Status, TerminalReports},
 };
-use crate::machine_appearance::{self, MachineAppearances};
+use crate::features::machines::machine_appearance::{self, MachineAppearances};
+use crate::features::{
+    agents::attention::{AgentState, AttentionTracker, Change, Signal, Update},
+    agents::lineage::LiveAgents,
+    nav_drag::dnd::{self, Payload},
+    pages::pages,
+    palette::palette::{self, Kind, Palette},
+    panes::floats::LineageKeys,
+    panes::identity::{self, Running},
+    panes::pane_view::{Content, PaneHost, Preview},
+    panes::split_view::{self, SplitView},
+    sidebar::sidebar::{self, AgentRow, Key, MachineFilter},
+    tabs::names::Names,
+};
 use gtk4::{
     Orientation::{Horizontal, Vertical},
     gdk, glib,
@@ -41,7 +43,7 @@ use zenterm_core::{
 };
 
 /// A menu item's label and what picking it runs.
-pub(super) type MenuItem = (String, Box<dyn Fn(&Rc<Window>)>);
+pub(crate) type MenuItem = (String, Box<dyn Fn(&Rc<Window>)>);
 
 pub struct Window {
     window: glib::WeakRef<gtk4::ApplicationWindow>,
@@ -52,48 +54,50 @@ pub struct Window {
     pub kept: Option<Kept>,
     pub paths: XdgPaths,
     stack: gtk4::Stack,
-    pub(super) layer: gtk4::Overlay,
-    pub(super) backdrop: gtk4::Box,
-    pub(super) tool_cards: RefCell<HashMap<i64, super::tool_float_view::ToolCard>>,
-    pub(super) tool_rule: gtk4::Box,
-    pub(super) tool_bar: gtk4::Box,
-    pub(super) tool_buttons: RefCell<Vec<super::tool_float_view::ToolButton>>,
-    pub(super) built_floats: RefCell<Vec<zenterm_core::tool_float::ConfigFloat>>,
-    pub(super) scratch_dot: gtk4::Box,
+    pub(crate) layer: gtk4::Overlay,
+    pub(crate) backdrop: gtk4::Box,
+    pub(crate) tool_cards:
+        RefCell<HashMap<i64, crate::features::tool_floats::tool_float_view::ToolCard>>,
+    pub(crate) tool_rule: gtk4::Box,
+    pub(crate) tool_bar: gtk4::Box,
+    pub(crate) tool_buttons:
+        RefCell<Vec<crate::features::tool_floats::tool_float_view::ToolButton>>,
+    pub(crate) built_floats: RefCell<Vec<zenterm_core::tool_float::ConfigFloat>>,
+    pub(crate) scratch_dot: gtk4::Box,
     root: gtk4::Box,
     desktop_blur: super::desktop_blur::DesktopBlur,
     sidebar: gtk4::Box,
-    pub(super) rail: gtk4::Box,
+    pub(crate) rail: gtk4::Box,
     pub(super) footer: gtk4::Box,
     /// The sidebar toggle that stays at the window's bottom left corner while the sidebar is collapsed.
     pub(super) reopen: gtk4::Button,
-    pub(super) agent_list: gtk4::Box,
-    pub(super) agents: RefCell<Vec<AgentRow>>,
-    pub(super) agent_rows: RefCell<Vec<gtk4::Button>>,
-    pub(super) tiles: RefCell<Vec<gtk4::Button>>,
+    pub(crate) agent_list: gtk4::Box,
+    pub(crate) agents: RefCell<Vec<AgentRow>>,
+    pub(crate) agent_rows: RefCell<Vec<gtk4::Button>>,
+    pub(crate) tiles: RefCell<Vec<gtk4::Button>>,
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
     config_watch: RefCell<Option<gtk4::gio::FileMonitor>>,
     saved: RefCell<Option<(GeneralConfig, ThemeFile)>>,
     announced: RefCell<Vec<ConfigDiagnostic>>,
     tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
-    pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
-    pub(super) rows: RefCell<Vec<gtk4::Button>>,
-    pub(super) renaming: RefCell<Option<gtk4::Entry>>,
+    pub(crate) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
+    pub(crate) rows: RefCell<Vec<gtk4::Button>>,
+    pub(crate) renaming: RefCell<Option<gtk4::Entry>>,
     body: gtk4::Box,
     tools: gtk4::Box,
     style: css::Style,
     pub attention: RefCell<AttentionTracker>,
     pub live_agents: RefCell<LiveAgents>,
-    pub(super) lineage_keys: RefCell<LineageKeys>,
+    pub(crate) lineage_keys: RefCell<LineageKeys>,
     pub terminals: RefCell<TerminalReports>,
     pub drag: Cell<Option<Payload>>,
-    pub(super) bar: gtk4::Box,
-    pub(super) notifier: Rc<dyn NotificationSink>,
-    offline_notices: RefCell<super::offline_gate::OfflineNotices>,
+    pub(crate) bar: gtk4::Box,
+    pub(crate) notifier: Rc<dyn NotificationSink>,
+    offline_notices: RefCell<crate::features::machines::offline_gate::OfflineNotices>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
-    pub(super) spin: Rc<Cell<super::spinner::Look>>,
+    pub(crate) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
-    pub(super) palette: Palette,
+    pub(crate) palette: Palette,
     toggles: RefCell<Vec<(Toggle, gtk4::Button)>>,
 }
 
@@ -110,7 +114,7 @@ pub struct Kept {
 }
 
 #[derive(Clone)]
-pub(super) enum Scope {
+pub(crate) enum Scope {
     Machine(MachineFilter),
     Workspace(usize),
     Tab(i64),
@@ -123,7 +127,7 @@ pub fn dot() -> gtk4::Box {
     dot.set_visible(false);
     dot
 }
-pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
+pub(crate) fn paint(dot: &gtk4::Box, state: AgentState) {
     for role in AgentState::ROLES {
         dot.remove_css_class(role)
     }
@@ -149,14 +153,14 @@ fn chip(
         ControlWidth::TAB_TITLE_MAX - around.unwrap_or_default()
     });
     row.append(&label);
-    let (slot, dot) = super::state_mark::state_mark(look);
+    let (slot, dot) = crate::features::agents::state_mark::state_mark(look);
     slot.set_hexpand(false);
     row.append(&slot);
     button.set_child(Some(&row));
     (mark, label, dot)
 }
 /// Caps `label` near the width `room` gives it once realized, in its font's average character width.
-pub(super) fn fit_width(label: &gtk4::Label, room: impl Fn(&gtk4::Label) -> i32 + 'static) {
+pub(crate) fn fit_width(label: &gtk4::Label, room: impl Fn(&gtk4::Label) -> i32 + 'static) {
     label.connect_realize(move |label| {
         let metrics = label.pango_context().metrics(None, None);
         let char_width = metrics
@@ -245,7 +249,7 @@ fn dress_icon_button(
     shortcut_tooltip(ui, b, shortcut);
 }
 /// Shows `b`'s tooltip text beside a keycap of the first chord bound to `shortcut`, read each time the tip opens.
-pub(super) fn shortcut_tooltip(
+pub(crate) fn shortcut_tooltip(
     ui: &Rc<Window>,
     b: &gtk4::Button,
     shortcut: impl Fn(&Window) -> Option<Action> + 'static,
@@ -275,19 +279,19 @@ pub(super) fn shortcut_tooltip(
         true
     });
 }
-pub(super) fn set_current(widget: &impl IsA<gtk4::Widget>, current: bool) {
+pub(crate) fn set_current(widget: &impl IsA<gtk4::Widget>, current: bool) {
     if current {
         widget.add_css_class("current")
     } else {
         widget.remove_css_class("current")
     }
 }
-pub(super) fn clear(row: &gtk4::Box) {
+pub(crate) fn clear(row: &gtk4::Box) {
     while let Some(child) = row.first_child() {
         row.remove(&child)
     }
 }
-pub(super) fn scroll(child: &gtk4::Box, horizontal: bool) -> gtk4::ScrolledWindow {
+pub(crate) fn scroll(child: &gtk4::Box, horizontal: bool) -> gtk4::ScrolledWindow {
     use gtk4::PolicyType::{Automatic, Never};
     gtk4::ScrolledWindow::builder()
         .child(child)
@@ -484,7 +488,7 @@ impl Window {
                 ui.see()
             }
         });
-        super::tool_float_view::layer(&ui);
+        crate::features::tool_floats::tool_float_view::layer(&ui);
         ui.toolbar();
         palette::connect(&ui);
         ui.keys(&window);
@@ -529,7 +533,7 @@ impl Window {
     pub fn present(&self) {
         self.window().present()
     }
-    pub(super) fn window(&self) -> gtk4::ApplicationWindow {
+    pub(crate) fn window(&self) -> gtk4::ApplicationWindow {
         self.window.upgrade().unwrap()
     }
     // The Mac applies a config when Settings saves it; with no Settings here, saving the file is that save.
@@ -585,7 +589,7 @@ impl Window {
         );
         self.style.apply(&shell.theme, &shell.config, requests_blur);
         self.desktop_blur.set_blur(requests_blur);
-        super::pages::restyle(&shell);
+        crate::features::pages::pages::restyle(&shell);
         self.spin.set(super::spinner::Look {
             dark: shell.theme.is_dark,
             reduce_motion: shell.config.reduce_motion,
@@ -691,7 +695,10 @@ impl Window {
                 move |ui| ui.toggle(slot),
             );
             if slot == Slot::Scratch {
-                let holder = super::tool_float_view::with_live_dot(&toggle, &self.scratch_dot);
+                let holder = crate::features::tool_floats::tool_float_view::with_live_dot(
+                    &toggle,
+                    &self.scratch_dot,
+                );
                 self.tools.append(&holder);
             } else {
                 self.tools.append(&toggle);
@@ -718,7 +725,7 @@ impl Window {
             )
         }
     }
-    pub(super) fn workspace_menu(
+    pub(crate) fn workspace_menu(
         self: &Rc<Self>,
         row: &gtk4::Button,
         index: usize,
@@ -741,7 +748,7 @@ impl Window {
     }
     /// Pops a menu of `items` up under `anchor`, headed by `title` when there is one. Picking an item closes the
     /// menu, then runs it.
-    pub(super) fn menu(
+    pub(crate) fn menu(
         self: &Rc<Self>,
         anchor: &impl IsA<gtk4::Widget>,
         title: Option<&str>,
@@ -812,7 +819,7 @@ impl Window {
     }
     /// Shows a field holding `text` in place of `over`, or in the toolbar without one. Enter hands its text to
     /// `submit` and redraws; Escape redraws, which drops the field.
-    pub(super) fn edit_in_place(
+    pub(crate) fn edit_in_place(
         self: &Rc<Self>,
         text: &str,
         placeholder: &str,
@@ -946,7 +953,7 @@ impl Window {
         self.see();
         Ok(())
     }
-    pub(super) fn view<'a>(
+    pub(crate) fn view<'a>(
         self: &Rc<Self>,
         views: &'a mut HashMap<i64, SplitView>,
         tab: i64,
@@ -1004,10 +1011,12 @@ impl Window {
                 .flat_map(|page| page.terminals.keys().copied());
             match scope {
                 Scope::Machine(_) => paint(dot, attention.corner(panes)),
-                Scope::Workspace(_) => super::state_mark::show(dot, attention.corner(panes)),
+                Scope::Workspace(_) => {
+                    crate::features::agents::state_mark::show(dot, attention.corner(panes))
+                }
                 Scope::Tab(_) => {
                     let state = attention.tab(panes);
-                    super::state_mark::show(dot, state);
+                    crate::features::agents::state_mark::show(dot, state);
                     if let Some(slot) = dot.parent() {
                         slot.set_visible(state != AgentState::Idle)
                     }
@@ -1056,14 +1065,16 @@ impl Window {
                 continue;
             };
             let brand = match page.terminals.get(&page.focus) {
-                Some(focused) if focused.page.is_some() => super::page_surface::WEB,
+                Some(focused) if focused.page.is_some() => {
+                    crate::features::pages::page_surface::WEB
+                }
                 _ => running(page, page.focus, agent(page.focus), &reports).brand,
             };
             super::chip::show(mark, IconBadgeSize::Small, brand)
         }
     }
     /// The brand the pane `pane` shows, `agent` being the agent that reports in it.
-    pub(super) fn brand_of(&self, pane: i64, agent: Option<&str>) -> super::brand::Brand {
+    pub(crate) fn brand_of(&self, pane: i64, agent: Option<&str>) -> super::brand::Brand {
         let shell = self.shell.borrow();
         let Some((space, tab)) = shell.place_of(pane) else {
             return identity::running(agent, None).brand;
@@ -1136,12 +1147,12 @@ impl Window {
         }
     }
     /// Runs `read` with the names of what each terminal reports now.
-    pub(super) fn named<R>(&self, read: impl FnOnce(&Names) -> R) -> R {
+    pub(crate) fn named<R>(&self, read: impl FnOnce(&Names) -> R) -> R {
         let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
         read(&Names::new(&terminals, &attention))
     }
     // A title can change many times a second, so each label changes in place and nothing is rebuilt.
-    pub(super) fn show_names(self: &Rc<Self>) {
+    pub(crate) fn show_names(self: &Rc<Self>) {
         let Ok(shell) = self.shell.try_borrow() else {
             return;
         };
@@ -1203,7 +1214,7 @@ impl Window {
             None => self.hide_float(pane),
         }
     }
-    pub(super) fn grab(&self) {
+    pub(crate) fn grab(&self) {
         if self.palette.kind().is_some() {
             self.palette.entry().grab_focus();
             return;
@@ -1307,7 +1318,7 @@ impl Window {
         let effect = self.shell.borrow_mut().dispatch(action, rect);
         self.apply(effect)
     }
-    pub(super) fn apply(self: &Rc<Self>, effect: Effect) {
+    pub(crate) fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
             Effect::Refused(refusal) => {

@@ -2,11 +2,10 @@
 
 use super::ops::{Done, Terminals, layout, remove_tab, shown};
 use super::scene::{At, Change, Scene, error};
-use crate::chrome::{
-    floats::{DockRefusal, lineage_parent},
-    lineage::{self, Lineage},
-    state::terminal,
-    terminals::parent_address,
+use crate::chrome::{state::terminal, terminals::parent_address};
+use crate::features::{
+    agents::lineage::{self, Lineage},
+    panes::floats::{DockRefusal, lineage_parent},
 };
 use std::collections::HashMap;
 use zenterm_core::{

@@ -171,8 +171,8 @@ pub fn stylesheet(
         ease
     };
     let (search_row, footer) = (
-        super::palette::SEARCH_ROW_HEIGHT,
-        super::palette::FOOTER_HEIGHT,
+        crate::features::palette::palette::SEARCH_ROW_HEIGHT,
+        crate::features::palette::palette::FOOTER_HEIGHT,
     );
     let heading = Height::SM - Spacing::S4;
     let [s2, s4, s6, s8, s16] = [
