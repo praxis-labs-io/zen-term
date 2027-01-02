@@ -43,6 +43,9 @@ pub fn refusal(
         return None;
     };
     let navigates = matches!(cmd, C::NavLeft | C::NavRight | C::NavUp | C::NavDown);
+    if navigates && shell.sidebar_cursor.is_some() {
+        return None;
+    }
     if let Some(float) = float {
         let refused = command_over_float(cmd) == OverFloat::Refused;
         let notice = || notice_float_open(float.pane, Some(float.name));
@@ -50,8 +53,7 @@ pub fn refusal(
     }
     let page = shell.page();
     let to_sidebar = cmd == C::NavLeft && shell.sidebar && page.at_left_edge(rect);
-    let in_sidebar = navigates && shell.sidebar_cursor.is_some();
-    if to_sidebar || in_sidebar || shell.offline_refuses(action).is_some() {
+    if to_sidebar || shell.offline_refuses(action).is_some() {
         return None;
     }
     if page.zoom {
@@ -202,17 +204,26 @@ mod tests {
 
     #[test]
     fn a_float_over_the_panes_refuses_what_needs_them_and_a_tool_says_nothing_of_a_navigation() {
-        let shell = shell();
-        let over = |cmd, pane| {
+        let mut shell = shell();
+        let over = |shell: &Shell, cmd, pane| {
             let float = OpenFloat {
                 pane,
                 name: "Git".into(),
             };
-            refusal(&shell, &Action::Command(cmd), rect(), Some(float)).map(|n| n.title)
+            refusal(shell, &Action::Command(cmd), rect(), Some(float)).map(|n| n.title)
         };
-        assert_eq!(over(C::SplitVertical, false).as_deref(), Some("Tool Float"));
-        assert_eq!(over(C::NavLeft, true).as_deref(), Some("Float Pane"));
-        assert_eq!(over(C::NavLeft, false), None);
-        assert_eq!(over(C::NewTab, false), None);
+        assert_eq!(
+            over(&shell, C::SplitVertical, false).as_deref(),
+            Some("Tool Float")
+        );
+        assert_eq!(
+            over(&shell, C::NavLeft, true).as_deref(),
+            Some("Float Pane")
+        );
+        assert_eq!(over(&shell, C::NavLeft, false), None);
+        assert_eq!(over(&shell, C::NewTab, false), None);
+        shell.sidebar_cursor = Some(0);
+        let leaves = over(&shell, C::NavRight, true);
+        assert_eq!(leaves, None, "it leaves the sidebar");
     }
 }

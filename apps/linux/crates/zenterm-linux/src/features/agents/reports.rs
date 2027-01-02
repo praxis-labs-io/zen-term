@@ -1,7 +1,9 @@
 // Turns what a pane's terminal or the server reports into an update for the attention tracker.
 
 use super::attention::AgentState;
-use zenterm_core::notices::{NoticeAgentMessage, NoticeCommandEnd, notice_command_end};
+use zenterm_core::notices::{
+    NoticeAgentMessage, NoticeCardCause, NoticeCommandEnd, notice_agent_message, notice_command_end,
+};
 use zenterm_ghostty::{Event, Kind, State};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,8 +41,38 @@ impl Report {
         })
     }
 
-    /// What the core's words for this report say the agent wants.
-    pub fn wants(&self) -> NoticeAgentMessage {
+    /// What this agent reports once it crashed, with `message` as its words.
+    pub fn crashed(self, message: String) -> Self {
+        Self {
+            state: AgentState::Error,
+            kind: None,
+            message,
+            ..self
+        }
+    }
+
+    pub fn caption(&self) -> String {
+        let name = Some(self.app.as_str()).filter(|app| !app.is_empty());
+        let name = name.unwrap_or("Agent");
+        let mut details = [&self.message, &self.title].into_iter();
+        match details.find(|text| !text.is_empty()) {
+            Some(detail) => format!("{name}: {detail}"),
+            None => name.into(),
+        }
+    }
+
+    /// Why a card shows for this report, and what it says: the agent's own words for an ask, else the core's.
+    pub fn card(&self) -> (NoticeCardCause, String) {
+        match self.state {
+            AgentState::Done => (NoticeCardCause::TurnEnd, notice_agent_message(self.wants())),
+            _ if self.message.is_empty() => {
+                (NoticeCardCause::Ask, notice_agent_message(self.wants()))
+            }
+            _ => (NoticeCardCause::Ask, self.message.clone()),
+        }
+    }
+
+    fn wants(&self) -> NoticeAgentMessage {
         match (self.state, self.kind) {
             (AgentState::Done, _) => NoticeAgentMessage::TurnEnd,
             (AgentState::Error, _) => NoticeAgentMessage::Failed,

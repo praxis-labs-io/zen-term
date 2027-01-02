@@ -302,7 +302,7 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
         return;
     }
     if ui.shell.borrow().space().machine.is_some() {
-        return ui.notices.tell(Notice {
+        return ui.notices.refuse(Notice {
             variant: NoticeVariant::Warning,
             title: "Can't Open a Page".to_string(),
             message: LOCAL_ONLY.to_string(),

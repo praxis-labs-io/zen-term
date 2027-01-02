@@ -162,17 +162,17 @@ impl Window {
         if let Some(up) = up {
             self.notices.dismiss(up)
         }
-        let on_card = |run: fn(&Rc<Window>, i64)| -> Rc<dyn Fn()> {
+        let on_card = |run: fn(&Rc<Window>, i64, i64)| -> Rc<dyn Fn()> {
             let ui = Rc::downgrade(self);
             Rc::new(move || {
                 if let Some(ui) = ui.upgrade() {
-                    run(&ui, pane)
+                    run(&ui, tab, pane)
                 }
             })
         };
-        let dismiss = on_card(|ui, pane| ui.answer_card(pane));
-        let switch = on_card(|ui, pane| {
-            ui.take_down_card(pane);
+        let dismiss = on_card(|ui, tab, pane| ui.answer_card(tab, pane));
+        let switch = on_card(|ui, tab, pane| {
+            ui.keep_cards(|of, _| of != tab);
             ui.reveal(pane)
         });
         let title = self.named(|names| title(&shell, names, pane));
@@ -202,21 +202,29 @@ impl Window {
         cards.0.insert(tab, TabCard { pane, notice });
     }
 
-    // Dismiss reads the pane, as looking at it does.
-    fn answer_card(self: &Rc<Self>, pane: i64) {
-        let change = self.attention.borrow_mut().see(pane);
-        self.signal(change.signal);
-        self.take_down_card(pane);
+    // Dismiss reads every pane of the tab, as the Mac's does, since a later pane's news may stand behind this card.
+    fn answer_card(self: &Rc<Self>, tab: i64, pane: i64) {
+        let shell = self.shell.borrow();
+        let page = shell.spaces.iter().find_map(|space| space.pages.get(&tab));
+        let mut panes: Vec<i64> =
+            page.map_or_else(Vec::new, |p| p.terminals.keys().copied().collect());
+        drop(shell);
+        panes.push(pane);
+        for pane in panes {
+            let change = self.attention.borrow_mut().see(pane);
+            self.signal(change.signal)
+        }
+        self.keep_cards(|of, _| of != tab);
         self.marks()
     }
 
     fn take_down_card(&self, pane: i64) {
-        self.keep_cards(|card| card != pane)
+        self.keep_cards(|_, card| card != pane)
     }
 
-    fn keep_cards(&self, keep: impl Fn(i64) -> bool) {
-        self.cards.borrow_mut().0.retain(|_, card| {
-            let kept = keep(card.pane);
+    fn keep_cards(&self, keep: impl Fn(i64, i64) -> bool) {
+        self.cards.borrow_mut().0.retain(|&tab, card| {
+            let kept = keep(tab, card.pane);
             if let Some(notice) = card.notice.filter(|_| !kept) {
                 self.notices.dismiss(notice)
             }
@@ -227,7 +235,7 @@ impl Window {
     /// Takes down the card of each pane that is in view or gone.
     pub(crate) fn settle_cards(&self) {
         let shell = self.shell.borrow();
-        self.keep_cards(|pane| shell.holds(pane) && !self.in_view(&shell, pane))
+        self.keep_cards(|_, pane| shell.holds(pane) && !self.in_view(&shell, pane))
     }
 
     /// Shows the waiting agent after the focused pane, blocked before done, or says that no agent waits.

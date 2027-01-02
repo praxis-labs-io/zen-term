@@ -2,7 +2,7 @@
 
 use super::reports::{Report, Update};
 use std::collections::HashMap;
-use zenterm_core::notices::{NoticeCardCause, NoticeVariant, notice_agent_message};
+use zenterm_core::notices::{NoticeCardCause, NoticeVariant};
 
 // Ordered by what a tab or a workspace shows when its panes disagree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,6 +62,7 @@ pub struct Change {
 struct Agent {
     report: Report,
     unread: bool,
+    ended: bool,
 }
 
 impl Agent {
@@ -77,6 +78,8 @@ impl Agent {
 #[derive(Default)]
 pub struct AttentionTracker {
     agents: HashMap<i64, Agent>,
+    // By pane, the last report of an agent whose status cleared before its command ended: the two arrive in either order.
+    left: HashMap<i64, Report>,
 }
 
 impl AttentionTracker {
@@ -96,23 +99,29 @@ impl AttentionTracker {
     fn take(&mut self, pane: i64, update: Update, watched: bool, turn_ends_alert: bool) -> Change {
         let before = self.shown(pane);
         let was_unread = self.unread(pane);
+        let ended = matches!(update, Update::CommandEnded(_));
         let report = match update {
-            Update::Report(report) => report,
+            Update::Report(report) => {
+                self.left.remove(&pane);
+                report
+            }
             Update::Clear => {
-                self.agents.remove(&pane);
+                let crashed =
+                    |agent: &Agent| agent.ended && agent.report.state == AgentState::Error;
+                if was_unread && self.agents.get(&pane).is_some_and(crashed) {
+                    return Change::default();
+                }
+                if let Some(agent) = self.agents.remove(&pane).filter(|agent| !agent.ended) {
+                    self.left.insert(pane, agent.report);
+                }
                 return Change {
                     shown: before != AgentState::Idle,
                     signal: was_unread.then_some(Signal::Close(pane)),
                 };
             }
             Update::Notified(message) => return self.notified(pane, message),
-            Update::CommandEnded(end) => match self.agents.get(&pane) {
-                Some(agent) if end.crashed => Report {
-                    state: AgentState::Error,
-                    kind: None,
-                    message: end.message,
-                    ..agent.report.clone()
-                },
+            Update::CommandEnded(end) => match self.ended(pane) {
+                Some(report) if end.crashed => report.crashed(end.message),
                 _ => {
                     return Change {
                         shown: false,
@@ -131,10 +140,31 @@ impl AttentionTracker {
         } else {
             None
         };
-        self.agents.insert(pane, Agent { report, unread });
+        if unread || !ended {
+            let agent = Agent {
+                report,
+                unread,
+                ended,
+            };
+            self.agents.insert(pane, agent);
+        } else {
+            self.agents.remove(&pane);
+        }
         Change {
             shown: before != self.shown(pane),
             signal,
+        }
+    }
+
+    // The last report of the agent whose command just ended in `pane`.
+    fn ended(&mut self, pane: i64) -> Option<Report> {
+        let left = self.left.remove(&pane);
+        match self.agents.get_mut(&pane) {
+            Some(agent) => {
+                agent.ended = true;
+                Some(agent.report.clone())
+            }
+            None => left,
         }
     }
 
@@ -156,6 +186,7 @@ impl AttentionTracker {
     pub fn see(&mut self, pane: i64) -> Change {
         let before = self.shown(pane);
         match self.agents.get_mut(&pane) {
+            Some(agent) if agent.unread && agent.ended => _ = self.agents.remove(&pane),
             Some(agent) if agent.unread => agent.unread = false,
             _ => return Change::default(),
         }
@@ -167,6 +198,7 @@ impl AttentionTracker {
 
     pub fn retain(&mut self, keep: impl Fn(i64) -> bool) -> Vec<i64> {
         let mut unseen = vec![];
+        self.left.retain(|&pane, _| keep(pane));
         self.agents.retain(|&pane, agent| {
             let kept = keep(pane);
             if !kept && agent.unread {
@@ -218,22 +250,7 @@ impl AttentionTracker {
     }
 
     pub fn caption(&self, pane: i64) -> Option<String> {
-        let report = &self.agents.get(&pane)?.report;
-        let detail = [&report.message, &report.title]
-            .into_iter()
-            .find(|text| !text.is_empty());
-        Some(match detail {
-            Some(detail) => format!("{}: {detail}", name(report)),
-            None => name(report).into(),
-        })
-    }
-}
-
-fn name(report: &Report) -> &str {
-    if report.app.is_empty() {
-        "Agent"
-    } else {
-        &report.app
+        self.report(pane).map(Report::caption)
     }
 }
 
@@ -247,21 +264,12 @@ fn completed(pane: i64, variant: NoticeVariant, message: String) -> Signal {
 }
 
 fn card(pane: i64, report: &Report) -> Signal {
-    let cause = if report.state == AgentState::Done {
-        NoticeCardCause::TurnEnd
-    } else {
-        NoticeCardCause::Ask
-    };
-    let own = cause == NoticeCardCause::Ask && !report.message.is_empty();
+    let (cause, message) = report.card();
     Signal::Card {
         pane,
         cause,
         variant: NoticeVariant::Info,
-        message: if own {
-            report.message.clone()
-        } else {
-            notice_agent_message(report.wants())
-        },
+        message,
     }
 }
 
@@ -391,6 +399,33 @@ mod tests {
         );
         assert_eq!(tracker.shown(1), AgentState::Error);
         assert_eq!(tracker.report(1).unwrap().app, "claude");
+    }
+
+    #[test]
+    fn a_crash_stays_until_a_person_sees_it_whichever_of_its_end_and_its_clear_comes_first() {
+        let ended = |code| {
+            Update::surface(&Event::CommandFinished {
+                exit_code: Some(code),
+                ran: std::time::Duration::from_secs(2),
+            })
+            .unwrap()
+        };
+        for updates in [[ended(1), Update::Clear], [Update::Clear, ended(1)]] {
+            let mut tracker = AttentionTracker::default();
+            tracker.ingest(1, report(AgentState::Working), false);
+            for update in updates {
+                tracker.ingest(1, update, false);
+            }
+            assert_eq!(tracker.shown(1), AgentState::Error);
+            assert_eq!(tracker.see(1).signal, Some(Signal::Close(1)));
+            assert_eq!(tracker.report(1), None);
+        }
+        let mut tracker = AttentionTracker::default();
+        tracker.ingest(1, report(AgentState::Working), false);
+        for update in [ended(0), Update::Clear, ended(1)] {
+            tracker.ingest(1, update, false);
+        }
+        assert_eq!(tracker.report(1), None);
     }
 
     #[test]

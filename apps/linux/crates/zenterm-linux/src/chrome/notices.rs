@@ -442,7 +442,7 @@ impl Notices {
             card.set_margin_top(below);
             below += height + LIST_GAP;
             if at == 0 {
-                front_width = card.measure(Horizontal, -1).1;
+                front_width = card.measure(Horizontal, -1).1.min(WIDTH);
                 front_height = height
             }
         }
