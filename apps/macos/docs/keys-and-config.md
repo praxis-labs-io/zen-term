@@ -36,6 +36,7 @@ The core parses the file and holds each default and range. `LoadedConfig` is wha
 
 Both sockets sit on `SocketListener`. The path is named for the build, so a dev build never answers for the installed app, and a relaunch takes the path its shells already hold. A second copy of one build gets a path named for its pid.
 
+- **Both sockets start before the first window.** A pane is told the path when it opens, and until a socket starts that is the usual one, which another copy of the app may hold.
 - **A pane token is never reused across launches.** A shell with an old one gets its own pane or `not_found`, never someone else's.
 - **Reply from the connection's thread,** so a client that stops reading never stalls the app.
 - **A hangup is the write side's end.** A read end also arrives when a client only finishes sending.

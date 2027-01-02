@@ -14,6 +14,7 @@
 
 - **Every call has a deadline,** set past the server's own in `ServerCallDeadline`. A new method needs one.
 - **A lost link reconnects on its own,** and a pane never ends because of one. Keys typed meanwhile are held, then sent in order.
+- **Some held keys are dropped on purpose:** after two minutes, past the last 1 MiB, and when the server replaced the program. Otherwise old typing lands in a new shell. For a machine that is away, the server holds them and the app never does.
 - **Close every connection before stopping a server.** An open one starts it again.
 - **The app restarts a server that isn't the one it ships,** once per connection, and never on a reconnect. It compares the running file, not only the version. `zen` never restarts one, since that would end an app's panes.
 - **A server of another protocol generation fails the connection.** Don't restart it later in the run, because another app may have moved it on purpose.
@@ -22,6 +23,7 @@
 ## Starting and ending a terminal
 
 - **Closing a pane ends its program. Quitting, or closing the last window, only detaches.** A detached link must never end its terminal, even with an attach still in flight.
+- **A tool float is the exception. It ends with the app and with the last window.** Scratch is kept for its tab.
 - **Quit and End Programs kills each terminal.** Stopping the server would bring them back at its next start.
 - **A kept terminal comes back after a reboot or crash.** A program that exited by itself doesn't. A `zen pane run` job that closes on exit isn't kept.
 - **The server adds no shell integration.** `ShellIntegrationLaunch` does, for the shell and system of the machine it runs on. macOS's own bash is too old for it and runs plain.

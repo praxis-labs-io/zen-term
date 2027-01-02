@@ -249,6 +249,11 @@ When a ticket moves a rule, it sets its row to `moved` in the same pull request.
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
 - `apps/macos/Sources/PageKit/` is the only source target that imports `WebKit`, and `webkit_below_seam`
   holds it there: the chrome reaches a page through `PageSurface`.
+- `zen` and every target in `cli/Sources` also build for Linux. An Apple-only import there needs
+  `#if canImport`. `Digests` stands in for CryptoKit, and `Mutex` for `OSAllocatedUnfairLock`. A Mac build
+  doesn't catch a break.
+- A rule in `zenterm-core` takes `Platform` as a value, never `cfg(target_os)`. One test run then covers
+  both apps, and CI tests the core only on Linux.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.
 

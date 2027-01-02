@@ -6,6 +6,7 @@
 
 - **`MachineCommand` runs a program on a machine, and every git call goes through it.** For this machine it uses `Subprocess`, the one place that starts a process and reads its output.
 - **Every git call has a limit:** 30 seconds to read, 5 minutes to check out files. Past it, the whole process group ends, hooks included.
+- **A view that reads git status cancels it when it goes.** `GitRepoStatus.refresh`, `refreshChurn` and `refreshWorktrees` return a token, and nothing warns when you drop it. The read then holds one of a few queue places for up to 30 seconds.
 - **Undo a create that timed out under the short limit.** The hook that hung it would hang the undo too.
 - **`fileExists` can answer nil.** That means the check didn't run. Never read it as missing.
 - **On a Mac, git without Command Line Tools opens a system dialog.** `GitCommand` checks first.
