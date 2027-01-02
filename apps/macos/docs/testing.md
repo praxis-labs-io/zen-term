@@ -117,7 +117,8 @@ window depends on `ZenTermTestSupport`.
 
 **Tests must not mutate or read real OS and user state.** Snapshot and restore `NSPasteboard.general`,
 inject pasteboards (`ScrollModeController.yankPasteboard`) and panel presenters, pin
-`AppConfig.state.config = .builtIn`, and create path fixtures. An unpinned config read
+`AppConfig.state.config = .builtIn`, and create path fixtures. In `ZenTermTests`, declare the suite
+`@Suite(.leakChecked, .scopedAppConfig)` to pin the config. An unpinned config read
 fails in a different suite, often only on one machine. When a change makes a type newly read
 `GeneralConfig.current`, grep every suite that constructs it. Check an intermittent failure against
 the base branch before blaming the change.

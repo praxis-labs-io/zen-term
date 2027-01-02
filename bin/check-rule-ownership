@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when core/ownership.json and the tree disagree: a Linux rule file with no row, a frozen file that grew, a moved
-# rule's old copy, a stale path or a core module with no row. bin/lint runs it on a whole-tree run.
+# Fails when core/ownership.json and the tree disagree: a Linux or iPhone rule file with no row, a frozen file that grew,
+# a moved rule's old copy, a stale path or a core module with no row. bin/lint runs it on a whole-tree run.
 set -euo pipefail
 exec python3 "$(dirname "$0")/lib/rule_ownership.py" "$@"

@@ -1,15 +1,8 @@
 # Agent mailbox
 
-Agents exchange typed messages through a mailbox ZenTerm Server holds for each terminal. Today every message between
-agents, every helper note and every page message is an envelope typed into the receiver's prompt, the input a person
-also types in.
+**Parked on 2026-12-24.** Nothing here is scheduled. Agents still report with `zen pane send`.
 
-This spec has two parts. **Build now** is `zen report`: a helper's result reaches its parent as data. It needs the
-server and the CLI only, and it stands whether or not the rest is built. **Build later** is the mailbox itself, its
-adapters and its view in the chrome. It waits on the proof its Claude hooks section still lacks, and on whether the
-costs under Problem bite often enough to pay for a second delivery path.
-
-**Status: parked on 24 December 2026.** Nothing here is scheduled. Agents still report with `zen pane send`.
+**Why it stopped:**
 
 - **The cost it removes is small.** The [24 December eval](../evals/2026-12-24.md) measured a second turn for the
   parent in 34 of 150 waits that a message ended, and found no lost message.
@@ -19,7 +12,16 @@ costs under Problem bite often enough to pay for a second delivery path.
   and events share the terminal's record, so a report kept there reaches both. A terminal gets one first task, so a new
   one never replaces a report. Correct these before any ticket is written.
 
-Take it up again if a later eval finds second turns or lost results that cost more.
+**What would restart it:** a later eval that finds second turns or lost results that cost more.
+
+Agents exchange typed messages through a mailbox ZenTerm Server holds for each terminal. Today every message between
+agents, every helper note and every page message is an envelope typed into the receiver's prompt, the input a person
+also types in.
+
+This spec has two parts. **Build now** is `zen report`: a helper's result reaches its parent as data. It needs the
+server and the CLI only, and it stands whether or not the rest is built. **Build later** is the mailbox itself, its
+adapters and its view in the chrome. It waits on the proof its Claude hooks section still lacks, and on whether the
+costs under Problem bite often enough to pay for a second delivery path.
 
 ## Problem
 

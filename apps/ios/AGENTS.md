@@ -7,7 +7,8 @@ SwiftUI. It shows the agents a Mac runs and sends answers to them. It talks only
 ## What goes where
 
 - **The bridge decides and words everything. The app only draws.** The list's order, a row's words, what it takes and the theme's colors all come from there. A rule goes in the bridge, so the next phone app has it too.
-- **The bridge copies some rules from the Mac app,** such as which program is an agent. They belong in `zenterm-core`. Change both until they move.
+- **The bridge copies some rules from the Mac app,** such as which program is an agent. They belong in `zenterm-core`. Change both until they move. `core/ownership.json` lists each copy, and `bin/check-rule-ownership` refuses to let a file that holds one grow.
+- **An app file that draws nothing needs an entry in `core/ownership.json`,** with its reason. The same check refuses one without.
 
 ## Traps
 
