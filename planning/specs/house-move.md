@@ -217,7 +217,7 @@ This gets its own plan once the rest is done.
 Where the repo ends up once the core move and Linux parity are done. That is past step 8. Each mark says how settled a line is:
 
 - **[D]** is decided.
-- **[L]** is already written in the [Linux plan](linux/plan.md) or `core/ownership.json`.
+- **[L]** was already written in the Linux plan, which step 6 folded into the docs, or in `core/ownership.json`.
 - **[S]** is a suggestion nobody has accepted.
 
 An unmarked line is a folder that keeps its place.
@@ -295,7 +295,7 @@ bin/
 
 ## Not part of this
 
-- **The rest of the core move.** It picks up again after step 7. One question is open for it: does the server client go in `zenterm-core`, or in a crate of its own? The [Linux plan](linux/plan.md) puts `ServerKit` in `zenterm-core`. This spec says the core runs nothing, and its end structure suggests a separate `zenterm-server-client`.
+- **The rest of the core move.** It picks up again after step 7, in the order [its own spec](core-move.md) gives. One question is open for it: does the server client go in `zenterm-core`, or in a crate of its own? The Linux plan put `ServerKit` in `zenterm-core`. This spec says the core runs nothing, and its end structure suggests a separate `zenterm-server-client`.
 - **Bringing `zen-server` into this repo,** renaming anything users see, and replacing Linear.
 
 ## Risks

@@ -8,8 +8,9 @@ libghostty (the sole backend, embedded as `GhosttyKit`).
 **Docs live in two folders.** `docs/` says how ZenTerm works and is used. `planning/` holds plans,
 ideas, product decisions and dated reports, and nothing under it says what the app does today. The
 READMEs of `apps/ios`, the iPhone app, and `bridge/`, which phone apps connect to, sit beside their
-code. Each says how to run it and see a change. Docs for one part
-live in that part's own `docs/` folder, beside its code. No other top-level folder holds docs, and only
+code. Each says how to run it and see a change. **Each part has an `AGENTS.md` beside its code, and you read
+it before you change that part.** Longer docs for a part
+live in its own `docs/` folder. No other top-level folder holds docs, and only
 `README.md`, `SECURITY.md` and this file sit at the root. Where a doc sits says what it is and how
 long it stays true:
 
@@ -17,6 +18,7 @@ long it stays true:
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------- |
 | `docs/*.md`            | what people who build against ZenTerm read               | the change that makes it wrong            |
 | `docs/config/*`        | the reference config files users open                    | the change that makes it wrong            |
+| `<part>/AGENTS.md`     | how to run that part, where code goes, and its traps     | the change that makes it wrong            |
 | `<part>/docs/*`        | how that part works, and its traps                       | the change that makes it wrong            |
 | `planning/specs/*`     | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
 | `planning/ideas/*`     | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
@@ -26,7 +28,8 @@ long it stays true:
 | `docs/release-notes/*` | one curated file per version                             | nothing: a shipped one is never edited    |
 | `docs/images/*`        | the README's screenshots                                 | the change that makes one wrong           |
 
-A part's folder is `apps/macos/docs/`, `cli/docs/` or `core/docs/`.
+The guides are `apps/macos/AGENTS.md`, `apps/linux/AGENTS.md`, `apps/ios/AGENTS.md`, `cli/AGENTS.md` and
+`core/AGENTS.md`. Each links its part's docs.
 
 A new doc goes in the folder that matches. Add a folder only for a kind of doc none of these
 holds, and add its row here. The website, the README and published links read `docs/config/`,
@@ -55,6 +58,9 @@ belong in a spec, a research report or the commit.
 | `cli/docs/worktrees.md` | worktrees and commands on a machine |
 | `core/docs/storage.md` | what goes in `~/.zenterm`, and how to write it |
 | `apps/macos/docs/swift-conventions.md` | AppKit and Swift traps past what a linter catches                  |
+| `apps/macos/docs/testing.md` | what to test, and the traps in testing AppKit |
+| `apps/linux/docs/platform.md` | what GTK, Ghostty and WebKitGTK do on Linux |
+| `apps/linux/docs/pending-commands.md` | the commands Linux lacks, and the plan for each |
 | `core/docs/design-system.md` | the design rules both desktop apps follow |
 | `apps/macos/docs/components.md` | which Mac primitive to use for what |
 | `apps/macos/docs/releasing.md` | `bin/release`, versioning guards, notarization, Sparkle            |
@@ -199,7 +205,7 @@ passes 135 s. Then cut or speed up integration tests.
   keymap is tested too, because a hardcoded shortcut only shows after a rebind. Read
   the text directly, never by hovering.
 
-The failures behind each of these are in `apps/macos/docs/swift-conventions.md`.
+The failures behind each of these are in `apps/macos/docs/testing.md`.
 
 **A runbook is handed over in chat, never written to disk** (the `runbook` and
 `interactive-runbook` skills). A new chord always gets a line, because a keyboard
@@ -209,10 +215,9 @@ view-level test covers that.
 ## Shared rules: one copy, in zenterm-core (load-bearing)
 
 **A rule both apps need lives once, in `zenterm-core`, and each app draws its own view
-over it.** A rule decides something: an order, a name, a refusal, a state. Until Phase 2.5
-of `planning/specs/linux/plan.md` ends, the Linux app gets no rule of its own: a new one goes
-in `zenterm-core`, and a rule the Mac already has is ported from the Mac's Swift, never
-from Linux's copy.
+over it.** A rule decides something: an order, a name, a refusal, a state. Neither app
+gets a new rule of its own: it goes in `zenterm-core`, even when one app needs it today. A rule the
+Mac already has is ported from the Mac's Swift, never from Linux's copy.
 
 **Look in `core/ownership.json` first.** It has a row per rule: its ticket, the core
 module it belongs in, the Mac and Linux code it replaces, and whether it is `pending` or
