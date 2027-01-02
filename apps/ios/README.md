@@ -16,7 +16,7 @@ node made-up-bridge.mjs         # in another pane. Made-up agents that react to 
 xcrun simctl boot "iPhone 17"   # add `open -a Simulator` to see it
 xcodebuild build -scheme ZenTerm -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build
 xcrun simctl install booted .build/Build/Products/Debug-iphonesimulator/ZenTerm.app
-xcrun simctl launch booted com.drucial.ZenTerm.companion
+xcrun simctl launch booted com.drucial.ZenTerm.ios
 ```
 
 Paste this code into the app. It keeps it for the next launch:
@@ -42,7 +42,7 @@ TEST_RUNNER_ZENTERM_CODE='{"address":"http://localhost:4184","token":"x"}' \
 ```
 
 iOS asks about alerts once for each install. Run `AlertTests` and `HiddenAlertTests` each by itself after
-`xcrun simctl uninstall booted com.drucial.ZenTerm.companion`. With more than one simulator booted, give its ID in place of
+`xcrun simctl uninstall booted com.drucial.ZenTerm.ios`. With more than one simulator booted, give its ID in place of
 `booted`, and to the made-up bridge as `SIMULATOR=<id>`.
 
 CI builds the app and its tests without signing. It does not run the tests.

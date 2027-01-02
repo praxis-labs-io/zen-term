@@ -325,7 +325,7 @@ const alerts = {
     registrations += 1;
     console.log("alerts allowed on a phone with a name of", device.length, "characters");
     const message = appMessage({ title: "Pick a color", subtitle: "Needs You · Zen Term", body: "Question: Which color: red or blue?", agent: alertID("x", "t10") });
-    setTimeout(() => execFile("xcrun", ["simctl", "push", simulator, "com.drucial.ZenTerm.companion", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
+    setTimeout(() => execFile("xcrun", ["simctl", "push", simulator, "com.drucial.ZenTerm.ios", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
   },
   async end() {
     console.log("alerts ended on a phone");

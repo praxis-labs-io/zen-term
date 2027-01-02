@@ -21,7 +21,7 @@ Options:
                        runs in, or the one that runs
   --socket <path>      a ZenTerm Server at another path
   --port <number>      the bridge's port on this computer. 4180 without it
-  --state <folder>     where the token and the phones are kept. ~/.local/state/zenterm-companion without it
+  --state <folder>     where the token and the phones are kept. ~/.local/state/zenterm-bridge without it
   --apple-team <id>    your Apple team's ID, for alerts. Without it, DEVELOPMENT_TEAM in
                        apps/ios/Config/Local.xcconfig. Alerts are off without a team or a push key
 

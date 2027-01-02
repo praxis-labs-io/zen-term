@@ -16,7 +16,7 @@ export function readOptions(args) {
       port: { type: "string", default: "4180" },
       tailnet: { type: "boolean", default: false },
       "apple-team": { type: "string" },
-      state: { type: "string", default: path.join(homedir(), ".local/state/zenterm-companion") },
+      state: { type: "string", default: path.join(homedir(), ".local/state/zenterm-bridge") },
     },
   });
   return { ...values, socket: values.socket ?? serverSocket(values.session) };
