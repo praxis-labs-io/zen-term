@@ -19,8 +19,9 @@ pub use pile::{
     notice_pile_counting, notice_pile_view,
 };
 pub use words::{
-    NoticeRearrangeRefusal, notice_float_open, notice_focus_mode_unavailable, notice_no_pane,
-    notice_nothing_waiting, notice_rearrange_refused, notice_sidebar_hint, notice_terminal_failed,
+    NoticeRearrangeRefusal, notice_float_open, notice_focus_mode_unavailable, notice_font_size,
+    notice_no_pane, notice_nothing_waiting, notice_rearrange_refused, notice_sidebar_hint,
+    notice_terminal_failed,
 };
 
 // A held shortcut repeats, and each repeat would stack another notice.

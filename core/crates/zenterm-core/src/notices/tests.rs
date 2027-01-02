@@ -218,3 +218,9 @@ fn an_agent_in_another_window_comes_before_one_that_is_offline() {
     assert_eq!(title(false, true), "Waiting Agent Is Offline");
     assert_eq!(title(false, false), "Nothing Is Waiting");
 }
+
+#[test]
+fn a_font_size_shows_a_fraction_only_when_it_has_one() {
+    assert_eq!(notice_font_size(14.0), "14pt");
+    assert_eq!(notice_font_size(14.5), "14.5pt");
+}

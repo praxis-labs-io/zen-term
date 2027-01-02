@@ -111,3 +111,9 @@ pub fn notice_nothing_waiting(elsewhere: bool, offline: bool) -> Notice {
         ),
     }
 }
+
+/// What the card says after a command changed the terminals' font size.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn notice_font_size(points: f64) -> String {
+    format!("{points}pt")
+}
