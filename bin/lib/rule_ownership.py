@@ -33,7 +33,10 @@ UI_LIBRARIES = UI_CRATES | {
 }
 
 # An import alone never makes a view, and UIKit is only ever imported.
-SWIFT_UI = re.compile(r"\b(?:View|Scene|Layout|Color|CGContext|UI(?!Kit\b)[A-Z]\w+)\b")
+SWIFT_UI = re.compile(
+    r"\b(?:View|ViewModifier|ButtonStyle|Scene|Layout|Shape|Color|Font|Image|Animation|GraphicsContext|CGContext"
+    r"|UI(?!Kit\b)[A-Z]\w+)\b"
+)
 
 # An extension does not count: the Mac may extend the type the core exports under the old name.
 SWIFT_DECLARATION = r"\b(?:class|struct|enum|protocol|actor|typealias|func|var|let)\s+{name}\b"

@@ -221,7 +221,7 @@ pre-commit hook runs it when `apps/linux/`, `apps/ios/`, `bridge/`, `core/`, `ap
   code that names a GTK, GDK, Pango or Ghostty widget item outside a `use` line. A `glib`,
   `gio` or `prelude` name does not count;
 - a file under `apps/ios/ZenTerm` with no UI code and no entry. UI code there means code that names a
-  view, a color or a UIKit type. The bridge decides and the app draws, so a rule goes in `bridge/`;
+  SwiftUI type it draws with or a UIKit type. The bridge decides and the app draws, so a rule goes in `bridge/`;
 - a Linux, bridge or iPhone file a `pending` row lists, or one that mixes views and rules, with more lines of
   non-test code than on its merge base with `origin/main`, under its old name after a
   rename. A file new since then starts at none. Move code out first, then make the change;
