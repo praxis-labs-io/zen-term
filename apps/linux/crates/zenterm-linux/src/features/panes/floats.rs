@@ -1,9 +1,9 @@
 // A tab's float panes: panes it owns that show in the float slot Scratch uses, one at a time, instead of the layout.
 
 use crate::chrome::state::{Floated, Ids, Page, Shell, Slot};
-use crate::features::agents::lineage::{self, Lineage};
 use std::collections::{HashMap, HashSet};
 use zenterm_core::{
+    close_stakes::{Lineage, floats_losing_agents, floats_outliving_agents},
     layout::Terminal,
     panes::{PaneDrop, PaneFloor, PaneRect, PaneSlot},
 };
@@ -275,13 +275,13 @@ impl Shell {
             let pairs: Vec<_> = listed.iter().map(|&(t, p, _)| (t, p)).collect();
             let tokens = match ending {
                 Ending::Agent((on, ended)) if *on == machine => {
-                    lineage::floats_outliving_agent(&pairs, *ended, pane)
+                    floats_outliving_agents(&pairs, Some(*ended), pane)
                 }
                 Ending::Agent(_) => vec![],
                 Ending::Closed(closing) => {
                     let mine = closing.iter().filter(|(m, _)| *m == machine);
                     let closing = mine.map(|&(_, token)| token).collect();
-                    lineage::floats_losing_agents(&pairs, &closing, pane)
+                    floats_losing_agents(&pairs, &closing, pane)
                 }
             };
             gone.extend(listed.iter().filter(|f| tokens.contains(&f.0)).map(|f| f.2));

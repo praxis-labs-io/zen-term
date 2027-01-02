@@ -182,6 +182,7 @@ struct Inner {
     held: RefCell<HashMap<i64, String>>,
     recording: RefCell<Recording>,
     starting: RefCell<HashSet<i64>>,
+    closed_by_zen: Cell<bool>,
     folders: Rc<PageFolders>,
 }
 
@@ -373,6 +374,17 @@ impl Inner {
                 })
             }
         });
+    }
+
+    fn take_closed(&self, shell: &Shell) -> Vec<String> {
+        let (mut panes, mut held) = (self.panes.borrow_mut(), self.held.borrow_mut());
+        let known = held.keys().chain(panes.keys());
+        let gone: HashSet<i64> = known.filter(|id| !shell.holds(**id)).copied().collect();
+        let address = |id| {
+            let kept = held.remove(&id);
+            panes.remove(&id).and_then(|m| m.address).or(kept)
+        };
+        gone.into_iter().filter_map(address).collect()
     }
 
     fn end(&self, address: String, by_user: bool) {
@@ -741,30 +753,14 @@ impl PaneHost for LiveHost {
     }
 
     fn rendered(&self, shell: &Shell) {
-        let live: HashMap<i64, Option<String>> = shell
-            .spaces
-            .iter()
-            .flat_map(|s| s.pages.values())
-            .flat_map(|p| p.terminals.iter().map(|(&id, t)| (id, t.terminal.clone())))
-            .collect();
-        let mut panes = self.0.panes.borrow_mut();
-        let mut held = self.0.held.borrow_mut();
-        let gone: HashSet<i64> = held
-            .keys()
-            .chain(panes.keys())
-            .filter(|id| !live.contains_key(id))
-            .copied()
-            .collect();
-        for id in gone {
-            let mounted = panes.remove(&id).and_then(|m| m.address);
-            if let Some(address) = mounted.or(held.remove(&id)) {
-                self.0.end(address, true);
-            }
-            held.remove(&id);
+        for address in self.0.take_closed(shell) {
+            self.0.end(address, true);
         }
-        for (id, address) in live {
-            let address = address.or_else(|| panes.get(&id).and_then(|m| m.address.clone()));
-            if let Some(address) = address {
+        let (panes, mut held) = (self.0.panes.borrow(), self.0.held.borrow_mut());
+        let pages = shell.spaces.iter().flat_map(|s| s.pages.values());
+        for (&id, shown) in pages.flat_map(|page| &page.terminals) {
+            let mounted = || panes.get(&id).and_then(|m| m.address.clone());
+            if let Some(address) = shown.terminal.clone().or_else(mounted) {
                 held.insert(id, address);
             }
         }
@@ -798,20 +794,18 @@ impl PaneHost for LiveHost {
             workspaces: shell.workspaces_of(None),
             core: None,
         };
-        let tools: Vec<String> = self
-            .0
-            .tools
-            .borrow_mut()
-            .drain()
-            .filter_map(|(_, mounted)| mounted.address)
-            .collect();
+        let by_user = !self.0.closed_by_zen.get();
+        let panes = self.0.take_closed(shell).into_iter().map(|p| (p, by_user));
+        let mut tools = self.0.tools.borrow_mut();
+        let tools = tools.drain().filter_map(|(_, m)| Some((m.address?, false)));
+        let ending: Vec<(String, bool)> = panes.chain(tools).collect();
         let client = self.0.client.clone();
         glib::spawn_future_local(async move {
             let _hold = hold;
             let write = move || {
-                for address in tools {
-                    if let Err(e) = client.kill(&address, false) {
-                        eprintln!("ending tool float {address}: {e}");
+                for (address, by_user) in ending {
+                    if let Err(e) = client.kill(&address, by_user) {
+                        eprintln!("ending {address}: {e}");
                     }
                 }
                 if finished.recv_timeout(CLOSING_WRITE) == Ok(true) {
@@ -860,6 +854,10 @@ fn enter(ui: &Rc<Window>, inner: &Rc<Inner>, work: &mut dyn FnMut(&mut Scene)) {
             Change::Render => render = true,
             Change::Present => ui.present(),
             Change::Run(action) => ui.run(action),
+            Change::CloseWindow => {
+                inner.closed_by_zen.set(true);
+                return ui.window().close();
+            }
         }
     }
     if render {
@@ -1165,6 +1163,7 @@ pub fn run(options: Options) -> glib::ExitCode {
                 waits: 0,
             }),
             starting: RefCell::default(),
+            closed_by_zen: Cell::default(),
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();

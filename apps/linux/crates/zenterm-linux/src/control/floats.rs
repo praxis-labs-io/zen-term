@@ -3,12 +3,10 @@
 use super::ops::{Done, Terminals, layout, remove_tab, shown};
 use super::scene::{At, Change, Scene, WINDOW, error};
 use crate::chrome::{state::terminal, terminals::parent_address};
-use crate::features::{
-    agents::lineage::{self, Lineage},
-    panes::floats::{DockRefusal, lineage_parent},
-};
+use crate::features::panes::floats::{DockRefusal, lineage_parent};
 use std::collections::HashMap;
 use zenterm_core::{
+    close_stakes::{Lineage, agent_pane},
     control::{
         ControlAddress, ControlError, ControlErrorCode as Code, ControlRequest, PaneBoundsResult,
     },
@@ -285,7 +283,7 @@ pub fn float_target(
         return Err(moved(token, Code::Refused, why));
     };
     let pane = |t: i64| open.get(&t).map(|&(lineage, _)| lineage);
-    if lineage::agent_pane(parent, pane).is_none() {
+    if agent_pane(parent, pane).is_none() {
         let why = "The agent that started this pane has ended, so it has no float to move to.";
         return Err(moved(token, Code::Refused, why));
     }

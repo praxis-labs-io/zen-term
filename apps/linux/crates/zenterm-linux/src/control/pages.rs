@@ -2,6 +2,7 @@
 // the reads.
 
 use super::{
+    closing::Target,
     handler::{Handler, Main, Server, not_on_linux},
     ops::{self, Terminals, axis, room, shown, tiled},
     scene::{At, Change, Facts, Scene, error},
@@ -236,7 +237,7 @@ fn contained(
             .and_then(|caller| page_reach(sc, caller))
             .and_then(|reach| page_reach_refusal(Cmd::PaneClose, &owner(held_terminal), &reach))
             .is_some();
-        let needs_force = !holds_page && ops::busy(sc, &[at], facts, &[]).is_some();
+        let closing = sc.close_for_zen(Target::Pane(at), container.name(), false, facts, None);
         let facts_of_place = PageReplacementFacts {
             container,
             held: held_token,
@@ -248,19 +249,14 @@ fn contained(
             reach_refuses,
             in_callers_tab: caller.is_some_and(|c| (c.space, c.tab) == (space, tab)),
             force: req.args.force == Some(true),
-            needs_force,
+            needs_force: closing.is_err(),
         };
         match page_replacement_refusal(facts_of_place) {
             Some(PagePlaceRefusal::Refused { code, message }) => {
                 let code = serde_json::from_value(Value::String(code)).unwrap_or(Code::BadRequest);
                 return Err(error(code, message));
             }
-            Some(PagePlaceRefusal::ProgramRuns) => {
-                let mut refusal = ops::busy(sc, &[at], facts, &[])
-                    .unwrap_or_else(|| error(Code::Refused, "Closing it would stop a program."));
-                refusal.message = refusal.message.replacen("it", container.name(), 1);
-                return Err(refusal);
-            }
+            Some(PagePlaceRefusal::ProgramRuns) => _ = closing?,
             None => {}
         }
         let stored = |terminal: &Terminal| terminal.page.as_ref().map(|page| page.agent_id.clone());

@@ -1,3 +1,4 @@
+use super::closing::Target;
 use super::scene::{At, Change, Facts, Scene, WINDOW, error, wire};
 use crate::chrome::state::{Slot, new_tab, terminal};
 use serde::Serialize;
@@ -6,10 +7,10 @@ use std::collections::HashMap;
 use zenterm_core::{
     commands::{CommandId as C, LinuxParity, RegistryCommand},
     control::{
-        ControlAddress, ControlError, ControlErrorCode as Code, ControlErrorDetails,
-        ControlRequest, Drawer, PaneAddress, PaneArrangement, PaneBoundsResult, PaneDirection,
-        PaneExtent, PaneLayoutResult, PaneSide, TabMoveEntry, TabMoveResult, WireSize,
-        WorkspaceMoveEntry, WorkspaceMoveResult, WorkspaceResult, unnamed_close_refusal,
+        ControlAddress, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
+        PaneAddress, PaneArrangement, PaneBoundsResult, PaneDirection, PaneExtent,
+        PaneLayoutResult, PaneSide, TabMoveEntry, TabMoveResult, WireSize, WorkspaceMoveEntry,
+        WorkspaceMoveResult, WorkspaceResult, unnamed_close_refusal,
     },
     keymap::KeyAction,
     layout::{LayoutDocument, Pane, Record, Terminal, Workspace},
@@ -63,35 +64,6 @@ pub fn shown(sc: &mut Scene, at: At, present: bool) {
     }
 }
 
-pub fn busy(sc: &Scene, panes: &[At], facts: &Terminals, spared: &[i64]) -> Option<ControlError> {
-    let running: Vec<_> = panes
-        .iter()
-        .filter(|at| !spared.contains(&at.pane))
-        .map(|&at| sc.list_pane(at, facts))
-        .filter(|p| p.busy)
-        .collect();
-    let first = running.first()?;
-    let what = if first.title.is_empty() {
-        first
-            .process
-            .as_ref()
-            .map_or("a program".to_string(), |p| p.program.clone())
-    } else {
-        first.title.clone()
-    };
-    Some(ControlError::with_details(
-        Code::Refused,
-        format!("Closing it would stop {what}."),
-        ControlErrorDetails {
-            panes: running,
-            floats: vec![],
-            closes_window: false,
-            files: None,
-            lost_commits: None,
-        },
-    ))
-}
-
 pub fn release(sc: &mut Scene, panes: &[At]) -> Vec<String> {
     let mut kill = vec![];
     for &at in panes {
@@ -101,6 +73,13 @@ pub fn release(sc: &mut Scene, panes: &[At]) -> Vec<String> {
     }
     sc.changes.push(Change::Render);
     kill
+}
+
+// The host ends what ran in the window, and its next launch opens the workspace left here.
+fn close_window(sc: &mut Scene) -> Result<Done, ControlError> {
+    sc.shell.start_over();
+    sc.changes.push(Change::CloseWindow);
+    Done::empty()
 }
 
 fn all_tabs(sc: &Scene) -> usize {
@@ -225,19 +204,16 @@ pub fn workspace_close(
 ) -> Result<Done, ControlError> {
     refuse_unnamed(req, req.args.workspace.is_some())?;
     let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref())?;
-    if sc.shell.spaces.len() == 1 {
-        return Err(error(Code::Refused, "It is the window's last workspace."));
+    let name = format!("workspace {}", sc.workspace_title(space));
+    let force = req.args.force == Some(true);
+    if sc.close_for_zen(Target::Workspace(space), &name, force, facts, None)? {
+        return close_window(sc);
     }
     let tabs = sc.shell.spaces[space].tabs.order().to_vec();
     let panes: Vec<At> = tabs
         .iter()
         .flat_map(|&tab| sc.tab_panes(space, tab))
         .collect();
-    if req.args.force != Some(true)
-        && let Some(refusal) = busy(sc, &panes, facts, &[])
-    {
-        return Err(refusal);
-    }
     let kill = release(sc, &panes);
     sc.shell.spaces.remove(space);
     if sc.shell.selected >= sc.shell.spaces.len() || sc.shell.selected > space {
@@ -360,22 +336,19 @@ fn close_tab(
     sc: &mut Scene,
     req: &ControlRequest,
     facts: &Terminals,
-    space: usize,
-    tab: i64,
-    spared: &[i64],
+    (space, tab): (usize, i64),
+    name: &str,
+    spared: Option<i64>,
 ) -> Result<Done, ControlError> {
-    if all_tabs(sc) == 1 {
-        return Err(error(Code::Refused, "It is the window's last tab."));
-    }
-    let panes = sc.tab_panes(space, tab);
-    if req.args.force != Some(true)
-        && let Some(refusal) = busy(sc, &panes, facts, spared)
-    {
-        return Err(refusal);
-    }
+    let (target, force) = (Target::Tab { space, tab }, req.args.force == Some(true));
+    let closes_window = sc.close_for_zen(target, name, force, facts, spared)?;
     if req.args.dry_run == Some(true) {
         return Done::empty();
     }
+    if closes_window {
+        return close_window(sc);
+    }
+    let panes = sc.tab_panes(space, tab);
     let kill = release(sc, &panes);
     remove_tab(sc, space, tab);
     Ok(Done {
@@ -391,7 +364,8 @@ pub fn tab_close(
 ) -> Result<Done, ControlError> {
     refuse_unnamed(req, req.args.tab.is_some())?;
     let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref())?;
-    close_tab(sc, req, facts, space, tab, &[])
+    let name = format!("tab {}", ControlAddress::tab(WINDOW, tab));
+    close_tab(sc, req, facts, (space, tab), &name, None)
 }
 
 pub(super) fn tiled(sc: &Scene, at: At, cmd: &str) -> Result<(), ControlError> {
@@ -456,30 +430,28 @@ pub fn pane_close(
     let at = sc.target(req, facts)?;
     let caller = sc.caller(req.caller.as_ref()).ok().flatten();
     let parented = caller.is_some_and(|caller| sc.started(caller, at, facts));
-    let spared = if parented { vec![at.pane] } else { vec![] };
+    let spared = parented.then_some(at.pane);
+    let token = sc.binding(sc.page(at), at.pane).0.unwrap_or(at.pane);
     let slot = sc.page(at).slot(at.pane);
     if slot.is_some_and(|s| s != Slot::Scratch) {
-        let (token, _) = sc.binding(sc.page(at), at.pane);
         return Err(error(
             Code::BadRequest,
-            format!(
-                "Pane {} is a drawer, which pane.close leaves open.",
-                token.unwrap_or(at.pane)
-            ),
+            format!("Pane {token} is a drawer, which pane.close leaves open."),
         ));
     }
+    let name = format!("pane {token}");
     let page = sc.page(at);
     let float = page.is_float(at.pane);
     if slot.is_none() && !float && page.tree.leaf_ids().len() == 1 {
-        return close_tab(sc, req, facts, at.space, at.tab, &spared);
+        return close_tab(sc, req, facts, (at.space, at.tab), &name, spared);
     }
-    if req.args.force != Some(true)
-        && let Some(refusal) = busy(sc, &[at], facts, &spared)
-    {
-        return Err(refusal);
-    }
+    let force = req.args.force == Some(true);
+    let closes_window = sc.close_for_zen(Target::Pane(at), &name, force, facts, spared)?;
     if req.args.dry_run == Some(true) {
         return Done::empty();
+    }
+    if closes_window {
+        return close_window(sc);
     }
     let kill = release(sc, &[at]);
     let page = sc.page_mut(at.space, at.tab);

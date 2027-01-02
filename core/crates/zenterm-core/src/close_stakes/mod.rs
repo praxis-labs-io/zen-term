@@ -20,7 +20,7 @@ mod words_tests;
 pub use family::{FamilyPane, FamilyPlace, FamilyStakes, FamilyTab, FamilyWindow, family_stakes};
 pub use lineage::{
     Lineage, LineagePane, agent_at_or_above, agent_pane, floats_losing_agents,
-    floats_outliving_agents, floats_outliving_exited_agents,
+    floats_losing_closed_agents, floats_outliving_agents, floats_outliving_exited_agents,
 };
 pub use refusal::{CloseStakes, LastPaneMove, close_refusal, last_pane_move, stopped_work};
 pub use warning::{

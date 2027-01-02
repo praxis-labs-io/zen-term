@@ -1,7 +1,8 @@
+use super::closing::{Target, last_heard};
 use super::floats::ParentFailure;
 use super::handler::{Handler, Main, Server, Tokens, pane_run};
 use super::read_line;
-use super::scene::{Binding, Change, Scene};
+use super::scene::{At, Binding, Change, Scene};
 use super::socket::{self, SocketChoice};
 use crate::chrome::{
     state::{Machine, Shell},
@@ -1232,6 +1233,114 @@ fn an_agent_here_closing_a_busy_pane_on_another_machine_whose_parent_has_its_num
     assert!(rig.server.kills.lock().unwrap().is_empty());
 }
 
+fn rig_with_a_busy_child_in_its_own_tab(labels: Value) -> Rig {
+    let mut rig = Rig::new();
+    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let mut labels = labels;
+    labels["zen.place"] = json!("tab");
+    labels["zen.parent"] = json!("t8");
+    labels["zen.name"] = json!("dev");
+    rig.zen_terminal("t9", 33, labels);
+    rig.ok("pane.place", json!({"pane": "t9"}));
+    run_in(&rig, "t9", "vite");
+    rig
+}
+
+fn run_in(rig: &Rig, address: &str, program: &str) {
+    let mut terminals = rig.server.terminals.lock().unwrap();
+    let terminal = terminals.iter_mut().find(|t| t["address"] == address);
+    terminal.unwrap()["foreground"] = json!({"pid": 91, "name": program, "shell": false});
+}
+
+#[test]
+fn closing_a_pane_whose_child_runs_elsewhere_is_refused_by_the_childs_name() {
+    let mut rig = rig_with_a_busy_child_in_its_own_tab(json!({}));
+    let refused = rig.refused("pane.close", json!({"pane": 32}));
+    assert_eq!(refused["message"], "Closing pane 32 would stop dev.");
+    assert_eq!(refused["details"]["panes"][0]["address"], "t9");
+    assert_eq!(refused["details"]["closesWindow"], false);
+    assert!(rig.server.kills.lock().unwrap().is_empty());
+    rig.ok("pane.close", json!({"pane": 32, "force": true}));
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t8"]);
+}
+
+#[test]
+fn a_child_that_outlives_its_parent_keeps_no_close_from_running() {
+    let mut rig = rig_with_a_busy_child_in_its_own_tab(json!({"zen.outlive-parent": "1"}));
+    rig.ok("pane.close", json!({"pane": 32}));
+}
+
+#[test]
+fn the_last_tab_closes_the_window_only_with_force_and_leaves_one_new_workspace() {
+    let only = tabs(&Rig::new().view())[0]["id"].clone();
+    let only = only.as_str().unwrap();
+    for (cmd, kind, name) in [
+        ("tab.close", "tab", json!(only)),
+        ("pane.close", "pane", json!(1)),
+        ("workspace.close", "workspace", json!("work")),
+    ] {
+        let mut rig = Rig::new();
+        let refused = rig.refused(cmd, json!({kind: name}));
+        let named = name.as_str().unwrap_or("1");
+        assert_eq!(
+            refused["message"],
+            format!("Closing {kind} {named} would close the window.")
+        );
+        assert_eq!(refused["details"]["closesWindow"], true);
+        rig.ok(cmd, json!({kind: name, "force": true}));
+        let world = rig.world.lock().unwrap();
+        assert!(world.changes.contains(&Change::CloseWindow), "{cmd}");
+        assert_eq!(world.shell.spaces.len(), 1);
+        let left = world.shell.page().terminals.values().next().unwrap();
+        assert_eq!((&left.terminal, left.pane), (&None, None));
+    }
+}
+
+#[test]
+fn a_person_closing_a_pane_hears_of_the_child_it_stops() {
+    let rig = rig_with_a_busy_child_in_its_own_tab(json!({}));
+    let mut world = rig.world.lock().unwrap();
+    let mut reports = TerminalReports::default();
+    reports.apply(vec![
+        Fact::Parent("t9".into(), "t8".into()),
+        Fact::Foreground("t8".into(), None),
+        Fact::Foreground("t9".into(), Some(running("vite"))),
+    ]);
+    let pane = |world: &World, address| {
+        let pane = world.shell.pane_at(address).unwrap();
+        let (space, tab) = world.shell.place_of(pane).unwrap();
+        Target::Pane(At { space, tab, pane })
+    };
+    let (parent, child) = (pane(&world, "t8"), pane(&world, "t9"));
+    let attention = AttentionTracker::default();
+    let facts = last_heard(&world.shell, &reports);
+    let World { shell, bound, .. } = &mut *world;
+    let scene = Scene {
+        shell,
+        bound,
+        names: Names::new(&reports, &attention),
+        size: (1200., 800.),
+        changes: vec![],
+    };
+    let warned = |target| scene.close_warning(target, &facts).unwrap().message;
+    assert_eq!(warned(parent), "Closing this pane will stop dev.");
+    assert_eq!(
+        warned(child),
+        "Closing this tab will stop everything running in it, including vite."
+    );
+}
+
+fn running(program: &str) -> Foreground {
+    Foreground {
+        name: program.into(),
+        argv: vec![program.into()],
+        shell: false,
+        pid: 91,
+        cwd: "/work".into(),
+    }
+}
+
 fn rig_whose_helper_leaf_has_no_record() -> Rig {
     let rig = rig_with_an_agent();
     rig.zen_terminal("t7", 31, json!({"zen.parent": "t1", "zen.name": "dev"}));
@@ -1354,7 +1463,10 @@ fn a_page_takes_a_drawer_whose_program_runs_only_with_force() {
         refused.code,
         zenterm_core::control::ControlErrorCode::Refused
     );
-    assert_eq!(refused.message, "Closing the right drawer would stop htop.");
+    assert_eq!(
+        refused.message,
+        "Closing the right drawer would stop pane t101."
+    );
     assert!(right_drawer(&rig).unwrap().page.is_none());
     let mut forced = args;
     forced["force"] = json!(true);

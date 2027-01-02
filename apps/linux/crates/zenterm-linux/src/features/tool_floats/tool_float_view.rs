@@ -5,6 +5,7 @@ use super::tool_floats::{self, Live, Opened, Repo, Settled, Step};
 use crate::chrome::{
     brand::{self, Brand},
     chip,
+    confirm::Subject,
     css::IconButtonSize,
     terminals::Foreground,
     window::{Window, icon_button, set_current},
@@ -66,7 +67,11 @@ impl ToolCard {
             "zen-close-symbolic",
             "Close",
             |_| None,
-            move |ui| ui.end_tool(pane),
+            move |ui| {
+                if !ui.asks_to_close(Subject::Tool(pane)) {
+                    ui.end_tool(pane)
+                }
+            },
         );
         actions.append(&minimize);
         actions.append(&close);
@@ -335,7 +340,7 @@ impl Window {
     }
 
     /// Ends the tool float in `pane`, shown or hidden, as its header's Close does.
-    pub(super) fn end_tool(self: &Rc<Self>, pane: i64) {
+    pub(crate) fn end_tool(self: &Rc<Self>, pane: i64) {
         if self.shell.borrow_mut().tools.end(pane).is_some() {
             self.refresh()
         }

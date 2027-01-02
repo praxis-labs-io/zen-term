@@ -111,6 +111,8 @@ pub enum Change {
     Run(KeyAction),
     /// The command closes this pane's terminal itself, so the host must not.
     Release(i64),
+    /// The command ends everything in the window.
+    CloseWindow,
 }
 
 /// One pane, by where the shell holds it.
@@ -211,7 +213,7 @@ impl Scene<'_> {
     }
 
     // The open pane a terminal's `zen.parent` label names, which `zen pane run --machine` writes after this server's id.
-    fn starter(&self, address: Option<&String>, fact: Option<&Facts>) -> Option<At> {
+    pub(super) fn starter(&self, address: Option<&String>, fact: Option<&Facts>) -> Option<At> {
         let label = fact?.labels.get("zen.parent")?;
         let core = self.shell.core.as_ref();
         let here = core.and_then(|core| label.strip_prefix(core)?.strip_prefix('/'));
