@@ -2,13 +2,15 @@
 
 use crate::control::{floats::ParentFailure, handler::Server};
 use serde_json::Value;
-use std::path::Path;
 use zenterm_core::shells::{MachineFacts, shell_integration_launch};
 use zenterm_server_client::{RunRequest, ServerClient, ServerError, Terminal};
 
 /// Runs a request that names no program in its machine's shell with Ghostty's shell integration, both now and when the
 /// server brings it back. Any other request, and a shell with no integration there, runs as the server runs it.
 pub fn run(client: &ServerClient, request: &RunRequest) -> Result<Terminal, ServerError> {
+    if !request.argv.is_empty() {
+        return client.run(request);
+    }
     let request = integrated(request, &machine_facts(client, request.on.as_deref()));
     client.run(&request)
 }
@@ -35,7 +37,7 @@ fn integrated(request: &RunRequest, facts: &MachineFacts) -> RunRequest {
     let mut request = request.clone();
     let here = request.on.is_none();
     let shell = facts.default_shell();
-    let shell = shell.filter(|shell| request.argv.is_empty() && !(here && is_missing(&shell[0])));
+    let shell = shell.filter(|shell| !(here && is_missing(&shell[0])));
     let launch = shell.map(|shell| {
         let variables = std::env::vars_os()
             .filter_map(|(key, value)| key.into_string().ok().zip(value.into_string().ok()));
@@ -53,7 +55,8 @@ fn integrated(request: &RunRequest, facts: &MachineFacts) -> RunRequest {
 
 // The launch of a missing bash would start `sh` and end like an exit, where the server alone reports the failure.
 fn is_missing(program: &str) -> bool {
-    program.contains('/') && !Path::new(program).exists()
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    !std::env::split_paths(&path).any(|folder| folder.join(program).exists())
 }
 
 pub struct ClientServer(pub ServerClient);
@@ -180,13 +183,8 @@ mod tests {
     }
 
     #[test]
-    fn a_program_and_a_shell_with_no_integration_run_as_asked() {
-        let program = RunRequest {
-            argv: vec!["/bin/bash".into(), "-c".into(), "htop".into()],
-            ..shell(None)
-        };
+    fn a_shell_with_no_integration_runs_as_asked() {
         let scripts = facts(Some("/data/zenterm-server"));
-        assert_eq!(integrated(&program, &scripts), program);
         for unmarked in [facts(None), MachineFacts::default()] {
             assert_eq!(integrated(&shell(None), &unmarked), shell(None));
         }
