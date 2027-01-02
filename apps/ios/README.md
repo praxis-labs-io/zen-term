@@ -36,7 +36,7 @@ starts without a code. The code outlives the app, so reset the simulator's keych
 
 ```sh
 xcrun simctl keychain booted reset
-TEST_RUNNER_COMPANION_CODE='{"address":"http://localhost:4184","token":"x"}' \
+TEST_RUNNER_ZENTERM_CODE='{"address":"http://localhost:4184","token":"x"}' \
   xcodebuild test -scheme ZenTerm -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build \
   -skip-testing:ZenTermUITests/AlertTests -skip-testing:ZenTermUITests/HiddenAlertTests
 ```

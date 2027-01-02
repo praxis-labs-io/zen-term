@@ -19,7 +19,7 @@ import UIKit
     @Test func aPhonePairedBeforeTheBridgeProvedItselfIsStillPaired() throws {
         KeptBridge.write(nil)
         let kept: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword, kSecAttrService: "bridge", kSecAttrAccount: "companion",
+            kSecClass: kSecClassGenericPassword, kSecAttrService: "bridge", kSecAttrAccount: "zenterm",
             kSecValueData: Data(#"{"address":"https:\/\/mac.example.ts.net","token":"secret"}"#.utf8),
             kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
@@ -35,15 +35,15 @@ import UIKit
                     "\(#"{"app":false,"serverConnected":true,"theme":"","rows":[],"waiting":[],"places":[]}"#)\n".utf8))
         }
         KeptBridge.write(made.bridge)
-        let companion = Companion()
+        let model = AppModel()
         let alerts = Alerts()
         await alerts.check(made.bridge)
         await alerts.named(device)
-        companion.disconnect(from: alerts)
-        #expect(companion.bridge == nil)
-        companion.connect(with: try code(of: made.bridge))
-        let following = Task { await companion.follow() }
-        try await until { companion.list != nil }
+        model.disconnect(from: alerts)
+        #expect(model.bridge == nil)
+        model.connect(with: try code(of: made.bridge))
+        let following = Task { await model.follow() }
+        try await until { model.list != nil }
         await alerts.check(made.bridge)
         await alerts.named(device)
         following.cancel()
@@ -60,11 +60,11 @@ import UIKit
             return .init(hangsUp: true)
         }
         KeptBridge.write(MadeUpBridge.bridge(at: program.port))
-        let companion = Companion()
+        let model = AppModel()
         let alerts = Alerts()
         await alerts.named(device)
-        companion.disconnect(from: alerts)
-        #expect(Companion().bridge == nil)
+        model.disconnect(from: alerts)
+        #expect(AppModel().bridge == nil)
         try await until { !program.heard.isEmpty }
         #expect(program.heard.map(\.method) == ["DELETE"])
         mac.finish()
@@ -85,16 +85,16 @@ import UIKit
 
     @Test func aMessageToAMacThatWasLetGoComesBackInItsNews() async throws {
         let made = try await MadeUpBridge()
-        let companion = Companion()
-        companion.connect(with: try code(of: made.bridge))
-        let terminal = companion.terminal("t1")
+        let model = AppModel()
+        model.connect(with: try code(of: made.bridge))
+        let terminal = model.terminal("t1")
         terminal.draft.text = "Use blue"
         let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
         terminal.draft.pictures = [try #require(await Picture(from: image.pngData() ?? Data()))]
-        companion.disconnect(from: Alerts())
-        companion.cameBack(to: terminal, named: "Docs", because: "No answer came back.")
+        model.disconnect(from: Alerts())
+        model.cameBack(to: terminal, named: "Docs", because: "No answer came back.")
         #expect(
-            companion.returned == [
+            model.returned == [
                 .init(address: nil, name: "Docs", why: "No answer came back.\n\nUse blue\n\nIt had a picture.")
             ])
     }

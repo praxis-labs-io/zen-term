@@ -1,18 +1,18 @@
 import SwiftUI
 
 @main
-struct CompanionApp: App {
+struct ZenTermApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var companion = Companion()
+    @State private var model = AppModel()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(companion)
+                .environment(model)
                 .environment(Alerts.shared)
-                .environment(\.theme, companion.theme)
-                .tint(companion.theme.ink)
-                .preferredColorScheme(companion.theme.isDark ? .dark : .light)
+                .environment(\.theme, model.theme)
+                .tint(model.theme.ink)
+                .preferredColorScheme(model.theme.isDark ? .dark : .light)
         }
     }
 }

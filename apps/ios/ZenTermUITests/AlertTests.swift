@@ -2,7 +2,7 @@ import XCTest
 
 /// iOS asks about alerts once for each install, so delete the app from the simulator before a run.
 @MainActor
-final class AlertTests: CompanionTestCase {
+final class AlertTests: ZenTermTestCase {
     private let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     func testATappedAlertOpensItsAgent() throws {

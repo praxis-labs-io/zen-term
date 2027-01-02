@@ -4,7 +4,7 @@ import SwiftUI
 struct AgentScreen: View {
     let open: (String) -> Void
 
-    @Environment(Companion.self) private var companion
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var terminal: OpenTerminal
     @State private var lastRow: Row?
@@ -46,10 +46,10 @@ struct AgentScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) { WaitingBar(rows: othersWaiting, open: open) }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if companion.list != nil, terminal.isStranded(at: row) { unsent }
-                if let row, let bridge = companion.bridge {
+                if model.list != nil, terminal.isStranded(at: row) { unsent }
+                if let row, let bridge = model.bridge {
                     AnswerPanel(
-                        row: row, terminal: terminal, bridge: bridge, isAway: companion.away != nil,
+                        row: row, terminal: terminal, bridge: bridge, isAway: model.away != nil,
                         isUnderMessages: look == .messages, isTyping: $isTyping)
                 }
             }
@@ -67,7 +67,7 @@ struct AgentScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 if terminal.conversation != nil {
                     lookButton.tint(theme.ink)
-                } else if terminal.screen?.grid != nil, let bridge = companion.bridge {
+                } else if terminal.screen?.grid != nil, let bridge = model.bridge {
                     fitButton(on: bridge).tint(theme.ink)
                 }
             }
@@ -75,15 +75,15 @@ struct AgentScreen: View {
         .onChange(of: row, initial: true) { lastRow = $1 ?? lastRow }
         .moves(with: look)
         .onChange(of: needsTerminal) { if needsTerminal { picked = nil } }
-        .task(id: companion.bridge) {
-            if let bridge = companion.bridge { await terminal.follow(bridge) }
+        .task(id: model.bridge) {
+            if let bridge = model.bridge { await terminal.follow(bridge) }
         }
     }
 
     private var thread: some View {
         ScrollView {
             if let items = terminal.conversation?.items, look == .messages {
-                ConversationView(terminal: terminal, items: items, bridge: companion.bridge)
+                ConversationView(terminal: terminal, items: items, bridge: model.bridge)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
             } else if let screen = terminal.screen {
@@ -131,11 +131,11 @@ struct AgentScreen: View {
         .transition(.opacity.combined(with: .scale(scale: 0.8)))
     }
 
-    private var row: Row? { companion.row(terminal.address) }
+    private var row: Row? { model.row(terminal.address) }
 
     private var othersWaiting: [Row] {
-        guard companion.isLive else { return [] }
-        return companion.list?.needingYou.filter { $0.address != terminal.address } ?? []
+        guard model.isLive else { return [] }
+        return model.list?.needingYou.filter { $0.address != terminal.address } ?? []
     }
 
     private var look: Look { picked ?? (needsTerminal ? .terminal : .messages) }
@@ -178,7 +178,7 @@ struct AgentScreen: View {
                 ProgramIcon(program: shown.icon)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(shown.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(companion.away ?? (row == nil ? "Ended" : shown.home))
+                    Text(model.away ?? (row == nil ? "Ended" : shown.home))
                         .font(.caption)
                         .foregroundStyle(theme.subtle)
                         .lineLimit(1)

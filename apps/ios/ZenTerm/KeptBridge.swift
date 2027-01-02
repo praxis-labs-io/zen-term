@@ -4,7 +4,7 @@ import Security
 /// The bridge in the keychain, since its token gives a shell on the Mac. It never leaves this device.
 enum KeptBridge {
     private static var item: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "bridge", kSecAttrAccount: "companion"]
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "bridge", kSecAttrAccount: "zenterm"]
     }
 
     static func read() -> Bridge? {

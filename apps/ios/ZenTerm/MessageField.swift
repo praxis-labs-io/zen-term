@@ -10,7 +10,7 @@ struct MessageField: View {
     let isAway: Bool
     @Binding var isTyping: Bool
 
-    @Environment(Companion.self) private var companion
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var phase
     @State private var picked: [PhotosPickerItem] = []
@@ -111,7 +111,7 @@ struct MessageField: View {
             Task {
                 await dictation.stop()
                 guard let why = await terminal.send(to: row, on: bridge) else { return }
-                companion.cameBack(to: terminal, named: row.name, because: why)
+                model.cameBack(to: terminal, named: row.name, because: why)
             }
         case .stop: Task { await terminal.stop(row, on: bridge) }
         case .fill(let suggestion): terminal.draft.text = suggestion
