@@ -4,11 +4,10 @@ use super::read_line;
 use super::scene::{Binding, Change, Scene};
 use super::socket::{self, SocketChoice};
 use crate::chrome::{
-    attention::AttentionTracker,
-    names::Names,
     state::{Machine, Shell},
     terminals::{self, Fact, Foreground, TerminalReports},
 };
+use crate::features::{agents::attention::AttentionTracker, tabs::names::Names};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -861,7 +860,7 @@ fn reaching_air(rig: &Rig, reach: crate::sync::Reach) {
         id: "core-air".into(),
         name: "air".into(),
     };
-    let listed = crate::chrome::workspace_order::Listed {
+    let listed = crate::features::sidebar::workspace_order::Listed {
         machine: air,
         reach,
         home: None,
@@ -1537,8 +1536,13 @@ fn a_pane_reaches_only_the_pages_it_or_a_pane_below_it_opened() {
 
 #[test]
 fn a_page_lists_no_folder_and_a_terminal_lists_its_saved_one_until_the_server_reports() {
-    let page =
-        crate::chrome::pages::page_terminal("https://example.com/", "/repo", 4, None, (None, None));
+    let page = crate::features::pages::pages::page_terminal(
+        "https://example.com/",
+        "/repo",
+        4,
+        None,
+        (None, None),
+    );
     assert_eq!(super::pages::listed_cwd(None, &page), None);
     let shell = zenterm_core::layout::Terminal {
         cwd: Some("/repo".into()),

@@ -105,10 +105,10 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/identity.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/panes/identity.rs": [
           "program_name"
         ],
-        "apps/linux/crates/zenterm-linux/src/chrome/names.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/tabs/names.rs": [
           "given_workspace"
         ]
       }
@@ -127,14 +127,14 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/workspace_order.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/sidebar/workspace_order.rs": [
           "Section",
           "Listed"
         ],
         "apps/linux/crates/zenterm-linux/src/chrome/state.rs": [
           "cycle"
         ],
-        "apps/linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/sidebar/sidebar.rs": [
           "step_machine"
         ]
       }
@@ -194,11 +194,11 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/offline_gate.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/machines/offline_gate.rs": [
           "OfflineAction",
           "OfflineNotices"
         ],
-        "apps/linux/crates/zenterm-linux/src/chrome/workspace_order.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/sidebar/workspace_order.rs": [
           "new_workspace_machine",
           "not_connected"
         ],
@@ -234,7 +234,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/lineage.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/agents/lineage.rs": [
           "Lineage",
           "floats_losing_agents"
         ],
@@ -437,7 +437,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/attention.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/agents/attention.rs": [
           "AttentionTracker"
         ]
       }
@@ -459,7 +459,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/lineage.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/agents/lineage.rs": [
           "LiveAgents"
         ]
       }
@@ -536,7 +536,7 @@
         "apps/linux/crates/zenterm-linux/src/control/ops.rs": [
           "pane_move"
         ],
-        "apps/linux/crates/zenterm-linux/src/chrome/dnd.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/nav_drag/dnd.rs": [
           "bar_drop"
         ]
       }
@@ -656,10 +656,10 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/sidebar/sidebar.rs": [
           "agent_families"
         ],
-        "apps/linux/crates/zenterm-linux/src/chrome/palette.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/palette/palette.rs": [
           "next_waiting"
         ]
       }
@@ -676,7 +676,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/attention.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/agents/attention.rs": [
           "Signal"
         ]
       }
@@ -695,7 +695,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/floats.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/panes/floats.rs": [
           "DockRefusal",
           "LineageKeys"
         ],
@@ -756,7 +756,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/sidebar/sidebar.rs": [
           "MachineFilter",
           "Tile"
         ]
@@ -810,7 +810,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/palette.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/palette/palette.rs": [
           "CATALOG",
           "score"
         ]
@@ -830,7 +830,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/palette.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/palette/palette.rs": [
           "workspaces"
         ]
       }
@@ -872,7 +872,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/chrome/tool_floats.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/tool_floats/tool_floats.rs": [
           "ToolFloats"
         ]
       }
@@ -888,7 +888,7 @@
         ]
       },
       "linux": {
-        "apps/linux/crates/zenterm-linux/src/machine_appearance.rs": [
+        "apps/linux/crates/zenterm-linux/src/features/machines/machine_appearance.rs": [
           "MachineAppearances"
         ]
       }
@@ -1006,12 +1006,22 @@
   ],
   "platform": {
     "apps/linux/crates/zenterm-linux/src/chrome/config_problems.rs": "sends config problems to desktop notifications",
-    "apps/linux/crates/zenterm-linux/src/chrome/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
+    "apps/linux/crates/zenterm-linux/src/features/panes/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
     "apps/linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
-    "apps/linux/crates/zenterm-linux/src/chrome/names.rs": "hands what each terminal reports to the core's naming",
+    "apps/linux/crates/zenterm-linux/src/features/mod.rs": "declares the feature folders",
+    "apps/linux/crates/zenterm-linux/src/features/agents/mod.rs": "declares the agents modules",
+    "apps/linux/crates/zenterm-linux/src/features/machines/mod.rs": "declares the machines modules",
+    "apps/linux/crates/zenterm-linux/src/features/nav_drag/mod.rs": "declares the nav_drag modules",
+    "apps/linux/crates/zenterm-linux/src/features/pages/mod.rs": "declares the pages modules",
+    "apps/linux/crates/zenterm-linux/src/features/palette/mod.rs": "declares the palette modules",
+    "apps/linux/crates/zenterm-linux/src/features/panes/mod.rs": "declares the panes modules",
+    "apps/linux/crates/zenterm-linux/src/features/sidebar/mod.rs": "declares the sidebar modules",
+    "apps/linux/crates/zenterm-linux/src/features/tabs/mod.rs": "declares the tabs modules",
+    "apps/linux/crates/zenterm-linux/src/features/tool_floats/mod.rs": "declares the tool_floats modules",
+    "apps/linux/crates/zenterm-linux/src/features/tabs/names.rs": "hands what each terminal reports to the core's naming",
     "apps/linux/crates/zenterm-linux/src/chrome/notify.rs": "sends desktop notifications over D-Bus",
-    "apps/linux/crates/zenterm-linux/src/chrome/page_folders.rs": "runs the served folders' serve, watch and serve-again loop on GTK's main loop over zenterm-server's client. Its delays, timeout and hold set are the core's",
-    "apps/linux/crates/zenterm-linux/src/chrome/pages.rs": "makes and finds the WebKit page each page pane shows and keeps its address and token in the layout; where a page opens is the core's PaneTree and PaneFloor",
+    "apps/linux/crates/zenterm-linux/src/features/pages/page_folders.rs": "runs the served folders' serve, watch and serve-again loop on GTK's main loop over zenterm-server's client. Its delays, timeout and hold set are the core's",
+    "apps/linux/crates/zenterm-linux/src/features/pages/pages.rs": "makes and finds the WebKit page each page pane shows and keeps its address and token in the layout; where a page opens is the core's PaneTree and PaneFloor",
     "apps/linux/crates/zenterm-linux/src/chrome/symbols.rs": "maps saved SF Symbol and brand names to the icons the Linux app bundles",
     "apps/linux/crates/zenterm-linux/src/control/mod.rs": "listens on the control socket and runs each command on the GTK thread",
     "apps/linux/crates/zenterm-linux/src/control/pages.rs": "routes zen's page verbs to the GTK thread's pages and waits for their loads; what an address names and which pages a pane reaches are the core's pages and control rules",
@@ -1020,15 +1030,15 @@
     "apps/linux/crates/zenterm-linux/src/icon_outline.rs": "outlines stroked icons, because GTK's symbolic icon loader drops strokes",
     "apps/linux/crates/zenterm-linux/src/instance_lock.rs": "holds the flock on the flavor's instance file that tells the first instance from a later one",
     "apps/linux/crates/zenterm-linux/src/media_plugins.rs": "asks this machine's GStreamer which media plugins it lacks and reads its os-release file",
-    "apps/linux/crates/zenterm-linux/src/chrome/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
-    "apps/linux/crates/zenterm-linux/src/chrome/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
+    "apps/linux/crates/zenterm-linux/src/features/pages/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
+    "apps/linux/crates/zenterm-linux/src/features/pages/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
     "apps/linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules",
     "apps/linux/crates/zenterm-linux/src/server_documents.rs": "reads and writes the layout document over zenterm-server's client"
   },
   "mixed": {
-    "apps/linux/crates/zenterm-linux/src/chrome/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",
-    "apps/linux/crates/zenterm-linux/src/chrome/dnd.rs": "holds the GTK drag sources and targets and the rules for where a dragged pane or tab lands",
-    "apps/linux/crates/zenterm-linux/src/chrome/machine_menu.rs": "draws the machine menu and decides which actions a machine offers",
+    "apps/linux/crates/zenterm-linux/src/features/palette/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",
+    "apps/linux/crates/zenterm-linux/src/features/nav_drag/dnd.rs": "holds the GTK drag sources and targets and the rules for where a dragged pane or tab lands",
+    "apps/linux/crates/zenterm-linux/src/features/machines/machine_menu.rs": "draws the machine menu and decides which actions a machine offers",
     "apps/linux/crates/zenterm-linux/src/live_host.rs": "runs the window over live shells and holds layout recording and retry timing and the ended-terminal rules"
   }
 }

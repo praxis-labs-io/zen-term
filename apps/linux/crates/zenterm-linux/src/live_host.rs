@@ -1,17 +1,8 @@
 // The full chrome over live zenterm-server shells, answering `zen` on the app's control socket.
 
-use crate::chrome::{
-    Window,
-    attention::Update,
-    names::Names,
-    page_folders::PageFolders,
-    pane_view::{PaneHost, ProbeDone},
-    state::{Machine, Shell},
-    store::{self, LayoutStore, LocalStore},
-    terminals,
-    tool_floats::{Launch, Ran},
-    workspace_order::Listed,
-};
+use crate::chrome::state::{Machine, Shell};
+use crate::chrome::store::{self, LayoutStore, LocalStore};
+use crate::chrome::{Window, terminals};
 use crate::control::{
     self, GtkMain, Listener, Stage,
     floats::ParentFailure,
@@ -19,6 +10,14 @@ use crate::control::{
     ops,
     scene::{Binding, Change, Scene},
     socket::{self, SocketChoice},
+};
+use crate::features::{
+    agents::attention::Update,
+    pages::page_folders::PageFolders,
+    panes::pane_view::{PaneHost, ProbeDone},
+    sidebar::workspace_order::Listed,
+    tabs::names::Names,
+    tool_floats::tool_floats::{Launch, Ran},
 };
 use crate::instance_lock::InstanceLock;
 use crate::server_documents::ServerDocuments;
@@ -1610,8 +1609,10 @@ mod tests {
 
     #[test]
     fn a_machine_that_drops_and_returns_keeps_its_panes_the_selection_and_the_notices_it_raised() {
-        use crate::chrome::attention::{AgentState, AttentionTracker, Report, Signal, Update};
         use crate::chrome::terminals::{TerminalReports, read, unshown};
+        use crate::features::agents::attention::{
+            AgentState, AttentionTracker, Report, Signal, Update,
+        };
         let fake = std::rc::Rc::new(crate::sync::tests::Fake::default());
         fake.put(
             None,
@@ -1648,7 +1649,7 @@ mod tests {
             "terminals": [{"address": "air/t2", "state": "live", "status": {"state": "blocked", "app": "claude"}}]}));
         reports.apply(read(&snapshot, &mut 0));
         let mut attention = AttentionTracker::default();
-        let notified = |change: crate::chrome::attention::Change| {
+        let notified = |change: crate::features::agents::attention::Change| {
             matches!(change.signal, Some(Signal::Notify(_)))
         };
         let kept = unshown(&shell, &reports, &attention);
@@ -1728,7 +1729,7 @@ mod tests {
 
     #[test]
     fn a_tool_floats_terminal_is_not_kept() {
-        let launch = crate::chrome::tool_floats::Launch {
+        let launch = crate::features::tool_floats::tool_floats::Launch {
             id: "lazygit".into(),
             argv: vec!["lazygit".into()],
             cwd: None,

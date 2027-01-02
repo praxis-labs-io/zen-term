@@ -6,10 +6,10 @@ use super::{
     ops::{self, Terminals, axis, room, shown, tiled},
     scene::{At, Change, Facts, Scene, error},
 };
-use crate::chrome::{
-    page_surface::{PageLoad, SETTLE, typed_address},
-    pages,
-    state::{Page, Slot, new_tab},
+use crate::chrome::state::{Page, Slot, new_tab};
+use crate::features::{
+    pages::page_surface::{PageLoad, SETTLE, typed_address},
+    pages::pages,
 };
 use serde_json::Value;
 use std::{sync::mpsc, time::Duration};
