@@ -115,7 +115,10 @@ pub(super) fn not_on_linux(cmd: Cmd) -> ControlError {
 // No machine opens a page here, so a relayed request acts on nothing.
 fn relayed(req: &ControlRequest) -> Option<ControlError> {
     req.caller.as_ref()?.terminal.as_ref()?;
-    relayed_refusal(req.cmd, req.args.pane.as_ref(), false).or_else(|| Some(not_on_linux(req.cmd)))
+    match req.cmd {
+        Cmd::PageOpen | Cmd::PaneSnapshot | Cmd::PageResize => Some(not_on_linux(req.cmd)),
+        cmd => relayed_refusal(cmd, req.args.pane.as_ref(), false),
+    }
 }
 
 impl<S: Server, M: Main> Handler<S, M> {

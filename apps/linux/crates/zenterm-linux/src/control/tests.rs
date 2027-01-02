@@ -531,11 +531,19 @@ fn a_relayed_request_acts_on_no_pane_here_and_a_local_close_still_closes() {
         let reply = rig.send_relayed("pro/t2", cmd, args);
         assert_eq!(reply["error"]["code"], "refused", "{cmd}: {reply}");
     }
-    let open = rig.send_relayed("pro/t2", "page.open", json!({"address": "https://a.test"}));
-    assert_eq!(
-        open["error"]["message"],
-        "ZenTerm for Linux does not have page.open yet."
-    );
+    for (cmd, args) in [
+        ("page.open", json!({"address": "https://a.test"})),
+        (
+            "page.open",
+            json!({"address": "https://a.test", "pane": "t8"}),
+        ),
+        ("page.resize", json!({"pane": "t8", "width": 390})),
+        ("pane.snapshot", json!({"pane": "t8"})),
+    ] {
+        let reply = rig.send_relayed("pro/t2", cmd, args);
+        let missing = format!("ZenTerm for Linux does not have {cmd} yet.");
+        assert_eq!(reply["error"]["message"], missing);
+    }
     assert_eq!(tabs(&rig.view()).len(), 1);
     assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 2);
     assert!(rig.server.kills.lock().unwrap().is_empty());
