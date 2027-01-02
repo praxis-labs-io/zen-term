@@ -3,7 +3,7 @@ import { access, readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { ICON_MARKS, programIcon } from "../program-icons.mjs";
 
-const app = new URL("../../Sources/ZenTerm/", import.meta.url);
+const app = new URL("../../apps/macos/Sources/ZenTerm/", import.meta.url);
 const markOf = (terminal) => programIcon(terminal).mark;
 
 test("every program has the mark and colors ZenTerm gives it", async () => {

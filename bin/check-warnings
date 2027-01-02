@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Fails on any compiler warning from Sources or Tests. Run after `swift build --build-tests`.
+# Fails on any compiler warning from the Sources and Tests of apps/macos and cli. Run after `swift build --build-tests`.
 import ctypes
 import json
 import os
@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
-OWN = tuple(os.path.join(ROOT, folder) + os.sep for folder in ("Sources", "Tests"))
+OWN = tuple(os.path.join(ROOT, folder) + os.sep for folder in ("apps/macos/Sources", "apps/macos/Tests", "cli/Sources", "cli/Tests"))
 INTERMEDIATES = os.path.join(".build", "out", "Intermediates.noindex")
 SWIFT = (".swift",)
 CLANG = (".c", ".m", ".mm", ".cpp")

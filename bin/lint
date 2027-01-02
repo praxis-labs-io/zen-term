@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one place the lint commands live: swift-format, the SwiftLint mise.lint.toml pins, and the copy rules for docs.
-# bin/check, the pre-commit hook and CI run it. With no files it lints Sources and Tests.
+# bin/check, the pre-commit hook and CI run it. With no files it lints the Sources and Tests of apps/macos and cli.
 # Usage: bin/lint [--fix] [file.swift ...]
 #        bin/lint --prune <rule> ...        drop the fixed entries from .swiftlint/baseline/<rule>.json
 #        bin/lint --move <old path> <new path>   keep a moved file's or folder's baseline entries
@@ -44,7 +44,7 @@ fi
 whole_tree=false
 ((${#targets[@]})) || {
     whole_tree=true
-    targets=(Sources Tests)
+    targets=(apps/macos/Sources apps/macos/Tests cli/Sources cli/Tests)
 }
 cd "$ROOT"
 
@@ -103,7 +103,7 @@ fi
 lint_docs_copy() {
     local failed=0 rule pattern
     while IFS='|' read -r rule pattern; do
-        if grep -rnIiE "$pattern" docs README.md; then
+        if grep -rnIiE "$pattern" docs planning README.md; then
             echo "✗ $rule" >&2
             failed=1
         fi

@@ -348,7 +348,7 @@ const bridge = createBridge({
     console.log("fit", address, JSON.stringify(size));
     return Boolean(lent);
   },
-  sentPicture: async () => ({ type: "image/png", bytes: readFileSync(new URL("../../icon/zen-term-avatar-1024.png", import.meta.url)) }),
+  sentPicture: async () => ({ type: "image/png", bytes: readFileSync(new URL("../macos/icon/zen-term-avatar-1024.png", import.meta.url)) }),
   opened: createSeen({ call: async (method, { terminal }) => server[method](terminal), agents: () => listView(state, workspaces, { connected: true, here: "air", now: Date.now() }).agents }),
   queue: async (address) => queueIn(transcripts[address] ?? []),
   usage: { opened: () => () => {}, acted() {} },

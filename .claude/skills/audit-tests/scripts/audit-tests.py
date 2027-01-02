@@ -25,11 +25,15 @@ BOUNDARY_PATTERNS = [
     (".subviews", r"\.subviews\b"),
 ]
 
+# Match at any depth: an audited range may predate apps/macos and cli, when both folders sat at the root.
+SOURCES = ":(glob)**/Sources/**"
+TESTS = ":(glob)**/Tests/**"
+
 XCTEST_CASE_RE = re.compile(r"Test Case '-\[([^\s]+) ([^\]]+)\]' passed \(([0-9.]+) seconds\)")
 SWIFT_SUITE_RE = re.compile(r"◇ Suite ([^\s]+) started\.")
 SWIFT_TEST_RE = re.compile(r"✔ Test ([^\s]+).* passed after ([0-9.]+) seconds\.")
 DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-DOCS_SKIP_MARKER = "Only docs, specs, or skills changed; skipping macOS tests."
+DOCS_SKIP_MARKER = "; skipping macOS tests."
 
 
 def run_cmd(args, cwd=None, check=True):
@@ -184,7 +188,7 @@ def audit_git(repo, since, head):
         declared = sum(int(row.split()[0]) for row in rows)
         print(f"Integration count file at {head_short}: {declared} declared tests across {len(rows)} files")
 
-    touched = run_cmd(["git", "diff", "--name-status", f"{since}..{head}", "--", "Tests"], cwd=repo).strip().splitlines()
+    touched = run_cmd(["git", "diff", "--name-status", f"{since}..{head}", "--", TESTS], cwd=repo).strip().splitlines()
     added = []
     changed_swift = []
     deleted = []
@@ -212,7 +216,7 @@ def audit_git(repo, since, head):
         missing = find_unleaked_suites(text) if rel.endswith(".swift") else []
         flag = f" [MISSING .leakChecked: {', '.join(missing)}]" if missing else ""
         print(f"  + {rel} ({len(text.splitlines())}L, ~{tests} tests, xctest={is_xctest}){flag}")
-        if rel.endswith(".swift") and not rel.startswith("Tests/IntegrationTests/"):
+        if rel.endswith(".swift") and "Tests/IntegrationTests/" not in rel:
             new_suite_names.add(os.path.splitext(os.path.basename(rel))[0])
 
     modified_missing = []
@@ -232,7 +236,7 @@ def audit_git(repo, since, head):
 
     print("\n=== Boundary pattern scan on added lines (Unit tests and Sources ForTesting) ===")
     unit_only_patterns = {"Process()", "MountedTab", "waitUntil", "NSWindow(", "layoutSubtreeIfNeeded", ".subviews"}
-    diff_text = run_cmd(["git", "diff", "-U0", f"{since}..{head}", "--", "Sources", "Tests"], cwd=repo)
+    diff_text = run_cmd(["git", "diff", "-U0", f"{since}..{head}", "--", SOURCES, TESTS], cwd=repo)
     unit_hits = {name: [] for name, _ in BOUNDARY_PATTERNS}
     integration_counts = defaultdict(int)
     cur_file = ""
@@ -241,8 +245,8 @@ def audit_git(repo, since, head):
             cur_file = line[6:]
         elif line.startswith("+") and not line.startswith("+++"):
             body = line[1:]
-            is_source = cur_file.startswith("Sources/")
-            is_integration = cur_file.startswith("Tests/IntegrationTests/")
+            is_source = "Sources/" in cur_file
+            is_integration = "Tests/IntegrationTests/" in cur_file
             for name, pat in BOUNDARY_PATTERNS:
                 if is_source and name != "ForTesting":
                     continue

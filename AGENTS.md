@@ -5,20 +5,22 @@ libghostty (the sole backend, embedded as `GhosttyKit`).
 
 ## The docs
 
-**Every doc lives in `docs/`,** except the READMEs of `apps/ios`, the iPhone app, and `bridge/`, which
-phone apps connect to. Each says how to run it and see a change. No other top-level folder holds
-docs, and only `README.md`, `SECURITY.md` and this file sit at the root. Where a doc sits says what
-it is and how long it stays true:
+**Docs live in two folders.** `docs/` says how ZenTerm works and is used. `planning/` holds plans,
+ideas, product decisions and dated reports, and nothing under it says what the app does today. The
+READMEs of `apps/ios`, the iPhone app, and `bridge/`, which phone apps connect to, sit beside their
+code. Each says how to run it and see a change. No other top-level folder holds docs, and only
+`README.md`, `SECURITY.md` and this file sit at the root. Where a doc sits says what it is and how
+long it stays true:
 
 | Folder                 | Holds                                                    | Kept true by                              |
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------- |
 | `docs/*.md`            | reference: how ZenTerm works today                       | the change that makes it wrong            |
 | `docs/config/*`        | the reference config files users open                    | the change that makes it wrong            |
-| `docs/specs/*`         | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
-| `docs/wip/*`           | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
-| `docs/product/*`       | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
-| `docs/research/*`      | dated reports that inform a decision                     | nothing: it is true on its date           |
-| `docs/agent-evals/*`   | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
+| `planning/specs/*`     | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
+| `planning/ideas/*`     | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
+| `planning/product/*`   | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
+| `planning/research/*`  | dated reports that inform a decision                     | nothing: it is true on its date           |
+| `planning/evals/*`     | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
 | `docs/release-notes/*` | one curated file per version                             | nothing: a shipped one is never edited    |
 | `docs/images/*`        | the README's screenshots                                 | the change that makes one wrong           |
 
@@ -28,7 +30,7 @@ holds, and add its row here. The website, the README and published links read `d
 repo.
 
 **A tracker, a spec page, a designs page or a page of another kind starts from `zen page new`.** The
-templates ship with the app, in `Sources/AgentSetup/Pages`, and `zen guide show` says which to
+templates ship with the app, in `cli/Sources/AgentSetup/Pages`, and `zen guide show` says which to
 pick. Each is a starting point: change the copy to what was asked for. **`page-templates/` is not a
 doc folder.** It holds the design canvas, `zen-design`, which does not ship. Its instructions are in
 `page-templates/AGENTS.md`.
@@ -61,7 +63,7 @@ live on the website, not in `docs/`.
 
 ### Specs
 
-**An epic's spec lives in `docs/specs/<epic>.md`, committed, while the epic is in flight.**
+**An epic's spec lives in `planning/specs/<epic>.md`, committed, while the epic is in flight.**
 It holds the decisions, the model, the protocol and the tickets with their done-when
 lines, and the tickets are written from it. A ticket's pull request updates the spec
 when the code departs from it. A spec describes what will be true, so never read one as what
@@ -73,8 +75,8 @@ spec for the why.
 ### Research and agent evals
 
 **A dated doc says its date and is not updated.** Later findings go in a new file. An agent
-eval is named for its day, `docs/agent-evals/YYYY-MM-DD.md`, with one heading per agent, and
-follows `docs/agent-evals/TEMPLATE.md`. `bin/agent-eval` prints the Claude scorecard. When a
+eval is named for its day, `planning/evals/YYYY-MM-DD.md`, with one heading per agent, and
+follows `planning/evals/TEMPLATE.md`. `bin/agent-eval` prints the Claude scorecard. When a
 finding changes how ZenTerm works, the reference doc changes too.
 
 ## Build / run / test
@@ -100,7 +102,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   The script tests in `bin/tests` need Node.js 22 or newer on PATH. The CI Lint job runs
   `bin/lint` and the script tests. After the local build, `bin/check-warnings`
   fails on any compiler warning from
-  `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
+  the `Sources` or `Tests` of `apps/macos` and `cli`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
   check, samples a test still running past the time limit, samples and stops a test
   that prints nothing for 3 minutes, records the machine's busiest processes beside
@@ -111,20 +113,20 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `bin/ci-test --unit` excludes `IntegrationTests`. `bin/ci-test --integration`
   runs only `IntegrationTests`. CI turns off XCTest's in-process
   symbolication (`XCTDisableAggressiveSymbolication`), so a thrown error there reports `<unknown>:0`. `bin/lint` is the only place the lint commands live: `swift format lint
-  --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
-  and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
+  --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over the `Sources`
+  and `Tests` of `apps/macos` and `cli`, or the files named. `bin/lint --fix` auto-applies fixes. The
   pre-commit hook in `.githooks` runs it on staged Swift files. Every SwiftLint rule is an
   error, and its message says why. `.swiftlint/baseline/<rule>.json` holds the violations
   older than its rule, and nothing adds an entry: fix a new violation, or disable it at its
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
-  entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. The tests use the limits below. `bin/check` and
+  entries. A whole-tree run greps `docs/`, `planning/` and `README.md` for the copy rules. The tests use the limits below. `bin/check` and
   `bin/ci-test` run tests with `--no-parallel`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. It also runs
   `bin/check-integration-test-counts` against `bin/integration-test-counts.txt`, failing when
-  a file under `Tests/IntegrationTests/` adds a test, drops below its listed count, or is
+  a file under `apps/macos/Tests/IntegrationTests/` adds a test, drops below its listed count, or is
   unlisted while declaring tests. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
@@ -154,7 +156,7 @@ Keep live windows, WebKit, terminal surfaces, servers, and event polling in
 Use one or two smoke tests per external contract.
 
 **Inject dependencies through initializers.**
-`bin/lint` rejects new `ForTesting` identifiers in `Sources/`, new calls to `ForTesting` hooks in `Tests/`, new `Process()` launches, AppKit view layout, `.subviews` walks, or `MountedTab` mounts in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
+`bin/lint` rejects new `ForTesting` identifiers in `apps/macos/Sources/` and `cli/Sources/`, new calls to `ForTesting` hooks in `apps/macos/Tests/` and `cli/Tests/`, new `Process()` launches, AppKit view layout, `.subviews` walks, or `MountedTab` mounts in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
 
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier
@@ -194,7 +196,7 @@ view-level test covers that.
 
 **A rule both apps need lives once, in `zenterm-core`, and each app draws its own view
 over it.** A rule decides something: an order, a name, a refusal, a state. Until Phase 2.5
-of `docs/specs/linux/plan.md` ends, the Linux app gets no rule of its own: a new one goes
+of `planning/specs/linux/plan.md` ends, the Linux app gets no rule of its own: a new one goes
 in `zenterm-core`, and a rule the Mac already has is ported from the Mac's Swift, never
 from Linux's copy.
 
@@ -204,10 +206,10 @@ module it belongs in, the Mac and Linux code it replaces, and whether it is `pen
 files that mix views and rules.
 
 `bin/check-rule-ownership` holds this, and `bin/lint` runs it on a whole-tree run. The
-pre-commit hook runs it when `linux/`, `core/` or `Sources/` files are staged, and
-`.claude/hooks/refuse-rule-copy.py` refuses the same edits as Claude Code makes them. It fails:
+pre-commit hook runs it when `apps/linux/`, `core/`, `apps/macos/Sources/` or `cli/Sources/` files
+are staged, and `.claude/hooks/refuse-rule-copy.py` refuses the same edits as Claude Code makes them. It fails:
 
-- a file under `linux/crates/zenterm-linux/src` with no UI code and no row. UI code means
+- a file under `apps/linux/crates/zenterm-linux/src` with no UI code and no row. UI code means
   code that names a GTK, GDK, Pango or Ghostty widget item outside a `use` line. A `glib`,
   `gio` or `prelude` name does not count;
 - a Linux file a `pending` row lists, or one that mixes views and rules, with more lines of
@@ -224,14 +226,14 @@ When a ticket moves a rule, it sets its row to `moved` in the same pull request.
 
 ## Architecture: the seam (load-bearing)
 
-- `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
+- `apps/macos/Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
   libghostty backend. It is the **only** target that depends on `GhosttyKit`.
-- `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
+- `apps/macos/Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
   `TabKit`, `LayoutKit`, `WorktreeKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types and a server's names) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
   target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
-- `Sources/PageKit/` is the only source target that imports `WebKit`, and `webkit_below_seam`
+- `apps/macos/Sources/PageKit/` is the only source target that imports `WebKit`, and `webkit_below_seam`
   holds it there: the chrome reaches a page through `PageSurface`.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.
@@ -257,8 +259,8 @@ When a ticket moves a rule, it sets its row to `moved` in the same pull request.
 (toasts, empty states, button labels, Settings captions, errors), `docs/config/*`, the
 README, and release notes (curated for the person downloading, not a git log).
 
-- **`bin/lint` rejects an em dash, a hype word and "Are you sure?"** in a Swift string, `docs/`
-  and the README, and a modifier glyph before a key in a chrome string. Titles take a colon.
+- **`bin/lint` rejects an em dash, a hype word and "Are you sure?"** in a Swift string, `docs/`,
+  `planning/` and the README, and a modifier glyph before a key in a chrome string. Titles take a colon.
 - **No adverbs.**
 - **One word per concept** (pane not split, workspace not project/repo, shortcut not
   keybind, copy not carry).
@@ -351,7 +353,7 @@ asking to ship it is. Say the work is ready and stop there.
   In Review and Done on its own once a PR is ready or merged, so do not set those by
   hand.
 
-For a docs-only change (`AGENTS.md`, `docs/`, a skill) or a genuinely
+For a docs-only change (`AGENTS.md`, `docs/`, `planning/`, a skill) or a genuinely
 trivial tweak (a one-line constant), skip the ceremony entirely and commit straight
 to main.
 
@@ -360,7 +362,7 @@ to main.
 - **Local checks:** Run `bin/lint` and the suites the change covers. CI runs the
   rest. Agents never run `bin/check`; it is for Drew and `bin/release`.
 - **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`,
-  `Linux app`, `zenterm-core (Linux)`, `Bridge` and `iPhone app`. Docs, skills, `apps/ios` and
+  `Linux app`, `zenterm-core (Linux)`, `Bridge` and `iPhone app`. Docs, `planning/`, skills, `apps/ios` and
   `bridge/` alone use Ubuntu skip steps for the macOS tests and skip `Linux zen` and
   `zenterm-core (Linux)`. `Linux app` is skipped when a change touches no Linux input,
   and a skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests

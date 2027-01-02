@@ -25,7 +25,7 @@ env:
   SWIFT_TESTING_XCTEST_INTEROP_MODE: complete
 
 jobs:
-  # Classifies whether a PR touches anything outside docs, skills, the iPhone app and its bridge.
+  # Classifies whether a PR touches anything outside docs, planning, skills, the iPhone app and its bridge.
   # docs/config/* still runs macOS tests because ReferenceConfigTests reads it.
   changes:
     name: Detect Changes
@@ -64,18 +64,18 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if grep -Eq '^(linux/|core/|vendor/ghostty$|patches/ghostty-.*\.patch$|bin/(build-linux-ghostty|lib/ghostty-patches\.sh)$|mise\.toml$|\.gitmodules$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(apps/linux/|core/|vendor/ghostty$|patches/ghostty-.*\.patch$|bin/(build-linux-ghostty|lib/ghostty-patches\.sh)$|mise\.toml$|\.gitmodules$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'linux_app=true' >> "$GITHUB_OUTPUT"
           else
             echo 'linux_app=false' >> "$GITHUB_OUTPUT"
           fi
           # The bridge holds a copy of ZenTerm's program icons, and the app takes its icons from ZenTerm's.
-          if grep -Eq '^(bridge/|bin/(lib/|tests/)?phone-bridge(\.mjs)?$|Sources/ZenTerm/UI/ProcessIcon\.swift$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(bridge/|bin/(lib/|tests/)?phone-bridge(\.mjs)?$|apps/macos/Sources/ZenTerm/UI/ProcessIcon\.swift$|apps/macos/Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'bridge=true' >> "$GITHUB_OUTPUT"
           else
             echo 'bridge=false' >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(apps/ios/|bridge/|icon/zen-term-avatar-1024\.png$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(apps/ios/|bridge/|apps/macos/icon/zen-term-avatar-1024\.png$|apps/macos/Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'ios_app=true' >> "$GITHUB_OUTPUT"
           else
             echo 'ios_app=false' >> "$GITHUB_OUTPUT"
@@ -84,7 +84,8 @@ jobs:
           while IFS= read -r file; do
             case "$file" in
               docs/config|docs/config/*) code=true; break ;;
-              docs/*|.agents/*|README.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
+              docs/*|planning/*|.agents/*|README.md|ROADMAP.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
+              apps/macos/docs/*|apps/linux/docs/*|cli/docs/*|core/docs/*) ;;
               apps/ios/*|bridge/*) ;;
               *) code=true; break ;;
             esac
@@ -105,7 +106,7 @@ jobs:
       - &skip-mac-tests
         name: Skip macOS tests (nothing they cover changed)
         if: needs.changes.result == 'success' && needs.changes.outputs.code == 'false'
-        run: echo "Only docs, skills, the iPhone app or its bridge changed; skipping macOS tests."
+        run: echo "Only docs, planning, skills, the iPhone app or its bridge changed; skipping macOS tests."
 
       - &start-test-timer
         name: Start job timer
@@ -581,10 +582,10 @@ jobs:
             .build/linux-ghostty/ghostty-prefix/include
             .build/linux-ghostty/ghostty-prefix/lib/*.so
             .build/linux-ghostty/ghostty-prefix/zenterm-linux-ghostty-inputs
-          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch', 'linux/patches/*.patch') }}
+          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch', 'apps/linux/patches/*.patch') }}
       - run: bin/build-linux-ghostty
-      - run: cargo test --locked --manifest-path linux/Cargo.toml
-      - run: cargo build --locked --manifest-path linux/Cargo.toml
+      - run: cargo test --locked --manifest-path apps/linux/Cargo.toml
+      - run: cargo build --locked --manifest-path apps/linux/Cargo.toml
 
   bridge:
     name: Bridge

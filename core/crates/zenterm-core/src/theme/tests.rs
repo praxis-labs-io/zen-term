@@ -8,7 +8,7 @@ fn hex(text: &str) -> Rgb {
 fn embedded_themes_match_the_app_bundle() {
     let themes = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../Sources/ZenTerm/Themes"
+        "/../../../apps/macos/Sources/ZenTerm/Themes"
     );
     for (name, embedded) in [("zen-ink", ZEN_INK_SOURCE), ("zen-paper", ZEN_PAPER_SOURCE)] {
         let bundled = std::fs::read_to_string(format!("{themes}/{name}.ghostty")).unwrap();
@@ -462,7 +462,7 @@ fn a_surface_lays_a_tint_over_its_base() {
 fn bundled() -> Vec<(String, ThemeFile)> {
     let folder = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../Sources/ZenTerm/Themes"
+        "/../../../apps/macos/Sources/ZenTerm/Themes"
     );
     let mut themes: Vec<_> = std::fs::read_dir(folder)
         .unwrap()

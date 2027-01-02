@@ -23,7 +23,7 @@ You keep ZenTerm's test suite fast, deterministic, and inside its testing bounda
 
 Read `AGENTS.md` ("What to test, and what to show") and `docs/swift-conventions.md` before judging an edge case. Key repo contracts:
 
-- **Tier split.** Unit tests test pure logic through injected dependencies and deterministic clocks (`ManualClock`). Live windows, WebKit, terminal surfaces, servers, and `waitUntil` polling belong in `Tests/IntegrationTests/`.
+- **Tier split.** Unit tests test pure logic through injected dependencies and deterministic clocks (`ManualClock`). Live windows, WebKit, terminal surfaces, servers, and `waitUntil` polling belong in `apps/macos/Tests/IntegrationTests/`.
 - **Budgets (`bin/check-test-times`).** Unit tier: 5 s per test, 90 s summed. Integration tier: 10 s per test, 180 s summed, a ceiling for one run that a slow machine can reach.
 - **Integration tier growth (`bin/check-integration-test-median`).** The median sum of the last 10 runs on `main` stays at or under 135 s. Judge growth by it, never by one run's sum.
 - **Baselines (`.swiftlint/baseline/*.json`).** Nothing adds an entry. Prune fixed entries with `bin/lint --prune <rule>`. Inline `swiftlint:disable` on protected test-boundary rules is forbidden.
@@ -44,7 +44,7 @@ Determine the mode from the request:
 2. **Historical batch audit.** Run `.claude/skills/audit-tests/scripts/audit-tests.py --since <commit-or-date> --ci` and follow `.claude/skills/audit-tests/SKILL.md` to review boundary hygiene, CI budgets, flakes, open `CI` tickets, and top timing bottlenecks across recent merges.
 3. **Flake or slow-test diagnosis.** Read the exact failing CI job log (not just the summary) and the test plus production code it exercises:
    - Separate noisy-runner variance from real races or slow fixtures by comparing surrounding test times in the same run.
-   - Trace asynchronous ordering across `Task`, `DispatchQueue`, `WKWebView`, `cfprefsd`, `zen-server`, and shell hooks (`Sources/TerminalKit/Resources/ghostty-resources/`).
+   - Trace asynchronous ordering across `Task`, `DispatchQueue`, `WKWebView`, `cfprefsd`, `zen-server`, and shell hooks (`apps/macos/Sources/TerminalKit/Resources/ghostty-resources/`).
    - Propose one concrete fix and a deterministic way to reproduce the failure before fixing (such as a controlled hook delay or `bin/red-proof`).
 
 ## Report

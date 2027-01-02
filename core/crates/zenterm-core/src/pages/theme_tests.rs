@@ -10,7 +10,7 @@ const CALLOUTS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
 fn bundled() -> Vec<(String, ThemeFile)> {
     let folder = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../Sources/ZenTerm/Themes"
+        "/../../../apps/macos/Sources/ZenTerm/Themes"
     );
     let mut themes: Vec<_> = std::fs::read_dir(folder)
         .unwrap()
@@ -141,11 +141,11 @@ fn the_variables_handed_over_ffi_are_the_ones_linux_reads() {
 fn the_theme_carries_every_variable_the_page_stylesheets_read() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
     let sheets = [
-        "Sources/AgentSetup/Pages/markdown/markdown.css",
-        "Sources/ZenTerm/Resources/page/base.css",
-        "Sources/ZenTerm/Resources/page/file.css",
-        "Sources/ZenTerm/Resources/page/code.css",
-        "Sources/ZenTerm/Resources/page/table.css",
+        "cli/Sources/AgentSetup/Pages/markdown/markdown.css",
+        "apps/macos/Sources/ZenTerm/Resources/page/base.css",
+        "apps/macos/Sources/ZenTerm/Resources/page/file.css",
+        "apps/macos/Sources/ZenTerm/Resources/page/code.css",
+        "apps/macos/Sources/ZenTerm/Resources/page/table.css",
     ];
     let values = variables(&ThemeFile::zen_ink(), None);
     for sheet in sheets {

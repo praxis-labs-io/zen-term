@@ -77,8 +77,8 @@ cp -R "$GHOSTTY/macos/GhosttyKit.xcframework" "$ROOT/Frameworks/"
 #    runtime. The ghostty/ + terminfo/ sibling layout mirrors Ghostty.app's
 #    Resources/{ghostty,terminfo} pair — libghostty derives TERMINFO from the sibling of
 #    GHOSTTY_RESOURCES_DIR. Gitignored, like the xcframework: version-matched to the pin.
-echo "▸ staging Sources/TerminalKit/Resources/ghostty-resources"
-RES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
+echo "▸ staging apps/macos/Sources/TerminalKit/Resources/ghostty-resources"
+RES="$ROOT/apps/macos/Sources/TerminalKit/Resources/ghostty-resources"
 rm -rf "$RES"
 mkdir -p "$RES"
 cp -R "$GHOSTTY/zig-out/share/ghostty" "$RES/ghostty"

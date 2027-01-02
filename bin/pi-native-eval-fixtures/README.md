@@ -23,7 +23,7 @@ bin/pi-native-eval
 Check the real Pi runtime with the shipped extension and shared policy:
 
 ```sh
-bin/pi-native-eval --adapter Sources/AgentSetup/Pi/zenterm.js
+bin/pi-native-eval --adapter cli/Sources/AgentSetup/Pi/zenterm.js
 ```
 
 Compare all three startup paths for every recorded scenario only when a full
@@ -31,7 +31,7 @@ comparison is needed:
 
 ```sh
 bin/pi-native-eval \
-  --adapter Sources/AgentSetup/Pi/zenterm.js \
+  --adapter cli/Sources/AgentSetup/Pi/zenterm.js \
   --variant current \
   --variant thin \
   --variant injected \

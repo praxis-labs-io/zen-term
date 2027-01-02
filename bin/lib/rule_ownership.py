@@ -9,8 +9,8 @@ import subprocess
 import sys
 
 OWNERSHIP = "core/ownership.json"
-LINUX_SOURCES = "linux/crates/zenterm-linux/src"
-MAC_SOURCES = "Sources"
+LINUX_SOURCES = "apps/linux/crates/zenterm-linux/src"
+MAC_SOURCES = ("apps/macos/Sources/", "cli/Sources/")
 CORE_SOURCES = "core/crates/zenterm-core/src"
 CORE_LIB = CORE_SOURCES + "/lib.rs"
 STATES = {"pending", "moved"}
@@ -230,12 +230,17 @@ def base_text(root, base, path):
 RENAME_SIMILARITY = 0.5
 
 
+def renames_since(root, base):
+    """Maps each tracked file renamed since the merge base to the name it had there."""
+    listed = (git(root, "diff", "-M", "--name-status", "--diff-filter=R", base) or "").splitlines()
+    return {now: before for _, before, now in (line.split("\t") for line in listed)}
+
+
 def renamed_from(root, base, path):
     """Returns the merge-base name of a file renamed since then, staged by git mv or only moved on disk."""
-    for line in (git(root, "diff", "-M", "--name-status", "--diff-filter=R", base) or "").splitlines():
-        parts = line.split("\t")
-        if len(parts) == 3 and parts[2] == path:
-            return parts[1]
+    renamed = renames_since(root, base)
+    if path in renamed:
+        return renamed[path]
     if not os.path.isfile(os.path.join(root, path)):
         return None
     now = read(root, path).splitlines()
@@ -349,16 +354,21 @@ def check_core_dependencies(root):
 
 SIDES = (
     ("mac", SWIFT_DECLARATION, MAC_SOURCES, ".swift"),
-    ("linux", RUST_DECLARATION, LINUX_SOURCES, ".rs"),
+    ("linux", RUST_DECLARATION, LINUX_SOURCES + "/", ".rs"),
 )
+
+
+def code_in(path, text):
+    return non_test_code(text)[0] if path.endswith(".rs") else blank_comments_and_strings(text)
 
 
 class Sources:
     """Reads source files once, with comments, strings and Rust test items blanked."""
 
     def __init__(self, root, base):
-        self.root, self.raw, self.blanked = root, {}, {}
+        self.root, self.base, self.raw, self.blanked = root, base, {}, {}
         self.new = sorted(changed_since(root, base))
+        self.renamed = renames_since(root, base)
 
     def text(self, path):
         if path not in self.raw:
@@ -367,17 +377,24 @@ class Sources:
 
     def code(self, path):
         if path not in self.blanked:
-            text = self.text(path)
-            self.blanked[path] = non_test_code(text)[0] if path.endswith(".rs") else blank_comments_and_strings(text)
+            self.blanked[path] = code_in(path, self.text(path))
         return self.blanked[path]
 
+    def only_moved(self, path, name, pattern, listed):
+        """Returns whether a renamed file already declared name on the merge base, and was not the row's listed file."""
+        before = self.renamed.get(path)
+        if before is None or before == listed:
+            return False
+        return declared(name, code_in(before, base_text(self.root, self.base, before) or ""), pattern)
+
     def declaring(self, name, pattern, path, top, extension):
-        """Returns the files that declare name: path, and any file under top that is new since the merge base."""
-        candidates = [path] + [f for f in self.new if f.startswith(top + "/") and f.endswith(extension) and f != path]
+        """Returns the files that declare name: path, and any file under top where it is new since the merge base."""
+        candidates = [path] + [f for f in self.new if f.startswith(top) and f.endswith(extension) and f != path]
         return [
             f for f in candidates
             if os.path.isfile(os.path.join(self.root, f)) and not is_test_file(f)
             and name in self.text(f) and declared(name, self.code(f), pattern)
+            and (f == path or not self.only_moved(f, name, pattern, path))
         ]
 
 

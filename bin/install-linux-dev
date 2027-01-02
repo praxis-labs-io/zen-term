@@ -38,10 +38,10 @@ dest="${dest%/}"
 cd "$root"
 
 # A target folder of its own, so the RUSTFLAGS below never invalidate a plain cargo build's cache.
-target_dir="$root/linux/target/dev-install"
+target_dir="$root/apps/linux/target/dev-install"
 app="$target_dir/$profile/zenterm-linux"
 ghostty_lib="$root/.build/linux-ghostty/ghostty-prefix/lib/ghostty-internal.so"
-icon="$root/Sources/ZenTerm/Resources/Showcase/app-icon.png"
+icon="$root/apps/macos/Sources/ZenTerm/Resources/Showcase/app-icon.png"
 
 if ((build)); then
     [[ $(uname -s) == Linux ]] || { echo 'bin/install-linux-dev builds on Linux only' >&2; exit 1; }
@@ -54,7 +54,7 @@ if ((build)); then
     [[ $profile == debug ]] && cargo_profile=dev
     CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" \
         RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,\$ORIGIN/lib" \
-        "${cargo[@]}" build --locked --manifest-path "$root/linux/Cargo.toml" --target-dir "$target_dir" \
+        "${cargo[@]}" build --locked --manifest-path "$root/apps/linux/Cargo.toml" --target-dir "$target_dir" \
         -p zenterm-linux --profile "$cargo_profile"
     runpath="$(readelf -d "$app" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')"
     [[ $runpath == '$ORIGIN/lib' || $runpath == '$ORIGIN/lib:'* ]] || {

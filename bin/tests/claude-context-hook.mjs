@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = mkdtempSync(join(tmpdir(), 'zen-claude-hook-'));
 after(() => rmSync(root, { recursive: true, force: true }));
-const hook = fileURLToPath(new URL('../../Sources/AgentSetup/Claude/zenterm-context.sh', import.meta.url));
-const promptHook = fileURLToPath(new URL('../../Sources/AgentSetup/Claude/zenterm-prompt.sh', import.meta.url));
+const hook = fileURLToPath(new URL('../../cli/Sources/AgentSetup/Claude/zenterm-context.sh', import.meta.url));
+const promptHook = fileURLToPath(new URL('../../cli/Sources/AgentSetup/Claude/zenterm-prompt.sh', import.meta.url));
 
 function stubZen(context, args = 'context --agent claude --hook-input') {
   const dir = mkdtempSync(join(root, 'stub-'));

@@ -241,7 +241,7 @@ def run_one(variant: str, scenario: dict[str, Any], adapter: Path | None, output
         (agent / "models.json").write_text(json.dumps(model_config(server.server_address[1])), encoding="utf-8")
         shutil.copy2(FIXTURES / "fake-zen", fake_bin / "zen")
         os.chmod(fake_bin / "zen", 0o755)
-        shutil.copy2(ROOT / "Sources/AgentSetup/Shared/SKILL.md", fake_bin / "zen-skill.md")
+        shutil.copy2(ROOT / "cli/Sources/AgentSetup/Shared/SKILL.md", fake_bin / "zen-skill.md")
         zen_log = root / "zen-calls.jsonl"
 
         extension = CURRENT_EXTENSION if variant in ("current", "thin") else adapter
