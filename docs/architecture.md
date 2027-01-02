@@ -954,7 +954,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   report, title and progress, and drops anything that does not move the derived state, because
   Codex's title changes on every spinner frame and its blocked title blinks. A pane with no agent
   keeps its title and progress too, so an agent recognized mid-turn reads working at once. Its
-  progress ends when its command finishes or its busy reading falls, so a build that never
+  progress ends when its command finishes, its busy reading falls or its terminal is replaced, so a build that never
   cleared it does not mark the next agent in that pane as working. A
   working-to-idle fall that no rule explains is held briefly, because that is the shape a
   dropped spinner frame takes, and settles on its own timer since the agent then goes
@@ -1003,7 +1003,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   surface that sends an OSC 7501 report joins on it, named by its `app`, as does one that
   sends an OSC 777 whose title names a known or listed agent as a
   whole token, or a title an agent's identification pattern recognises. **Progress never adds an
-  agent**: build tools send indeterminate OSC 9;4 too, so it only moves a live agent already
+  agent**: build tools send indeterminate OSC 9;4 too, so it only moves an agent already
   listed, and `identify` refuses a nameless signal from anything but an OSC 7501 report. Title
   patterns identify hand-launched Claude, Codex and Gemini. An OSC
   7501 name takes precedence over title and notification guesses. An agent

@@ -308,6 +308,7 @@ final class WindowControlCoordinator {
     }
 
     func paneReplaced(_ surface: SurfaceID) {
+        owner.attentionCoordinator.agentStates.endProgress(of: surface)
         guard owner.attentionCoordinator.runsAgent(surface) else { return }
         let tab = owner.attentionCoordinator.registeredTab(for: surface)
         owner.attentionCoordinator.release([surface])

@@ -341,7 +341,7 @@ final class WindowAttentionCoordinator {
             guard let owner else { return }
             let coordinator = owner.attentionCoordinator
             coordinator.agentStates.noteProgress(AgentRules.progressRegion(progress), of: surface)
-            guard coordinator.runsAgent(surface) else { return }
+            guard coordinator.agents.contains(surface) else { return }
             if progress?.state == .indeterminate, !coordinator.attention.isWorking(surface) {
                 coordinator.agents.setMessage(surface, nil)
             }
@@ -411,7 +411,7 @@ final class WindowAttentionCoordinator {
 
     @discardableResult
     private func deriveAgentState(_ surface: SurfaceID) -> Bool {
-        guard let agent = agents.live(surface) else { return false }
+        guard let agent = agents.agents[surface] else { return false }
         let outcome = agentStates.outcome(of: surface, agentName: agent.name)
         let wasHolding = agentStates.isHoldingIdle(surface)
         let wasBlocked = agentStates.state(of: surface) == .blocked
