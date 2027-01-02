@@ -274,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NotificationCenter.default.addObserver(
-            forName: MachineOrder.didChange, object: UserDefaults.standard, queue: .main
+            forName: SavedMachineOrder.didChange, object: UserDefaults.standard, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 NotificationCenter.default.post(name: .machinesDidChange, object: nil)
@@ -896,7 +896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             access: MachineAdds.Access(
                 machines: { [weak self] in
                     guard let server = self?.terminalServer, server.hasListedMachines else { return nil }
-                    return MachineOrder().arranged(server.machines)
+                    return SavedMachineOrder().arranged(server.machines)
                 },
                 makeSetup: { [weak self] in self?.machineActions()?.setup },
                 hosts: { await MachineTargets.load(added: [], configRoot: configRoot) }),
@@ -965,7 +965,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             other.activateWorkspace(at: path)
             return true
         }
-        wc.listMachines = { [weak self] in MachineOrder().arranged(self?.terminalServer?.machines ?? []) }
+        wc.listMachines = { [weak self] in SavedMachineOrder().arranged(self?.terminalServer?.machines ?? []) }
         wc.newerLayoutMachines = { [weak self] in self?.layoutSync?.newerLayouts ?? [] }
         wc.machineActions = { [weak self] in self?.machineActions() }
         if let frame = restoring?.frame {

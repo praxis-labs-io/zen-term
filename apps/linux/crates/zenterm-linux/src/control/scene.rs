@@ -470,7 +470,8 @@ impl Scene<'_> {
         facts: &HashMap<String, Facts>,
         only: Option<At>,
     ) -> ViewResult {
-        let workspaces = (0..self.shell.spaces.len())
+        let workspaces = self.shell.in_order().into_iter();
+        let workspaces = workspaces
             .filter(|&space| only.is_none_or(|at| at.space == space))
             .map(|space| {
                 let s = &self.shell.spaces[space];

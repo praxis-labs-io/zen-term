@@ -23,7 +23,6 @@ pub enum LinuxPlan {
     PaneMoves,
     FloatDocking,
     ToolFloatRules,
-    WorkspaceOrder,
     MachineStates,
     PaletteCommandList,
     Release,
@@ -478,8 +477,8 @@ impl CommandId {
             Self::NextMachine => LinuxParity::Shipped,
             Self::CloseWorkspace => LinuxParity::Shipped,
             Self::RenameWorkspace => LinuxParity::Shipped,
-            Self::MoveWorkspaceUp => LinuxParity::Pending(LinuxPlan::WorkspaceOrder),
-            Self::MoveWorkspaceDown => LinuxParity::Pending(LinuxPlan::WorkspaceOrder),
+            Self::MoveWorkspaceUp => LinuxParity::Shipped,
+            Self::MoveWorkspaceDown => LinuxParity::Shipped,
             Self::NextWaitingAgent => LinuxParity::Shipped,
             Self::ToggleAgentPicker => LinuxParity::Shipped,
             Self::KeepAwake => LinuxParity::Pending(LinuxPlan::KeepAwake),
@@ -788,7 +787,7 @@ mod tests {
                 "{state} commands only go down. apps/linux/docs/pending-commands.md says what a new one needs. When one ships, lower the limit here and the count there."
             );
         };
-        holds("pending", 36, |parity| {
+        holds("pending", 34, |parity| {
             matches!(parity, LinuxParity::Pending(_))
         });
         holds("undecided", 0, |parity| {

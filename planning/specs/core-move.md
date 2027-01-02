@@ -1,6 +1,6 @@
 # The rest of the core move
 
-Both apps use one copy of each shared rule, in `zenterm-core`. 26 of 50 rules have moved. This is the order for the rest.
+Both apps use one copy of each shared rule, in `zenterm-core`. 27 of 50 rules have moved. This is the order for the rest.
 
 **On hold** through step 7 of the [house move](house-move.md). Work that had started may finish.
 
@@ -18,7 +18,7 @@ Each ticket leaves both apps on the core.
 ## The order
 
 1. **Agents:** ZEN-1623, ZEN-1605, ZEN-1616, ZEN-1617, ZEN-1615, ZEN-1624, ZEN-1607, ZEN-1625. Linux detects no agents of its own.
-2. **Workspaces, machines and the sidebar:** ZEN-1604, ZEN-1606, ZEN-1629, ZEN-1648.
+2. **Workspaces, machines and the sidebar:** ZEN-1606, ZEN-1629, ZEN-1648.
 3. **Palette and pickers:** ZEN-1631, ZEN-1632.
 4. **`zen` commands:** ZEN-1620, ZEN-1619, ZEN-1627.
 5. **Tool floats:** ZEN-1647.

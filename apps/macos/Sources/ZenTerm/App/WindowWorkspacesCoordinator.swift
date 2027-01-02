@@ -10,6 +10,7 @@ import WorktreeKit
 import struct ZenTermCore.CloseStakes
 import enum ZenTermCore.CommandId
 import enum ZenTermCore.LastPaneMove
+import struct ZenTermCore.WorkspaceOrder
 
 @MainActor
 final class WindowWorkspacesCoordinator {
@@ -33,8 +34,7 @@ final class WindowWorkspacesCoordinator {
     }
 
     func position(of id: WorkspaceID) -> Int? {
-        let current = owner.order
-        return current.position(of: id, skipping: foldedMachines(in: current))
+        navigableWorkspaces().firstIndex(of: id)
     }
 
     func cycleWorkspace(_ delta: Int) {
@@ -49,8 +49,9 @@ final class WindowWorkspacesCoordinator {
         if stops.indices.contains(n - 1) { owner.activate(stops[n - 1]) }
     }
 
-    func landing(afterClosing id: WorkspaceID, in order: WorkspaceOrder) -> WorkspaceID? {
-        order.landing(afterClosing: id, skipping: foldedMachines(in: order))
+    func landing(afterClosing id: WorkspaceID) -> WorkspaceID? {
+        let order = owner.order
+        return order.landing(afterClosing: id, skipping: foldedMachines(in: order))
     }
 
     func foldsChanged() {

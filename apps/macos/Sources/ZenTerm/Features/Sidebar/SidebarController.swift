@@ -667,19 +667,20 @@ final class SidebarController {
     }
 
     private func entry(
-        _ entry: WorkspaceOrder.Entry, on machine: String?, _ byID: [WorkspaceID: WorkspaceController],
+        _ entry: WorkspaceEntry, on machine: String?, _ byID: [WorkspaceID: WorkspaceController],
         _ active: WorkspaceController?
     ) -> SidebarEntry? {
         switch entry {
         case .workspace(let id), .worktree(let id):
-            guard let workspace = byID[id] else { return nil }
+            guard let workspace = byID[WorkspaceID(listed: id)] else { return nil }
             let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
             return SidebarEntry(
-                row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
+                row: .workspace(workspace.id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
                 folder: workspace.folder, number: nil, isActive: workspace === active,
                 isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved,
                 machine: machine)
-        case .ghost(let parent):
+        case .ghost(let worktree):
+            guard let parent = byID[WorkspaceID(listed: worktree)]?.origin?.parent else { return nil }
             return SidebarEntry(
                 row: .ghost(parent.path.standardizedFileURL.path, machine: machine), kind: .ghost,
                 name: parent.title, pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
@@ -794,7 +795,8 @@ final class SidebarController {
         return order.sections.map { section in
             let listed = section.machine.flatMap { byID[$0] }
             let foldKey = order.foldKey(for: section, listed: listed)
-            let name = section.machineName ?? SidebarSectionItem.thisMacName
+            let name =
+                section.machine.map { MachineNames.name($0, listed: machines) } ?? SidebarSectionItem.thisMacName
             return SidebarSectionItem(
                 machine: section.machine, title: name, foldKey: foldKey,
                 isFolded: false, state: listed?.state,

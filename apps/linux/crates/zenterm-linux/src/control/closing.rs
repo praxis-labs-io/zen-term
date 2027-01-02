@@ -78,8 +78,9 @@ fn tool_runs(live: &Live, facts: &Terminals) -> bool {
 impl Shell {
     /// Closes every workspace, on every machine, and leaves one new one here.
     pub fn start_over(&mut self) {
-        self.spaces.clear();
-        self.selected = 0;
+        while !self.spaces.is_empty() {
+            self.remove_space(0);
+        }
         _ = self.open_workspace(None)
     }
 }

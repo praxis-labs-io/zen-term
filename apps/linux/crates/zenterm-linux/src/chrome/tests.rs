@@ -1105,13 +1105,11 @@ fn a_machines_workspaces_keep_their_section_in_the_order_it_gives() {
         vec![workspace(mac_workspace()), workspace(second.clone())],
     );
     let owners = |s: &Shell| -> Vec<bool> {
-        s.spaces
-            .iter()
-            .map(|space| space.machine.is_some())
-            .collect()
+        let order = s.in_order().into_iter();
+        order.map(|at| s.spaces[at].machine.is_some()).collect()
     };
     assert_eq!(owners(&s), [false, false, true, true]);
-    assert_eq!(s.selected, 1);
+    assert_eq!(s.selected, s.in_order()[1]);
     let first = s.pane_at("air/t1");
     let change = s.reconcile(
         Some(air()),
@@ -1119,16 +1117,17 @@ fn a_machines_workspaces_keep_their_section_in_the_order_it_gives() {
     );
     assert_eq!(change, Reconciled::default());
     assert_eq!(owners(&s), [false, false, true, true]);
-    assert_eq!(s.spaces[2].workspace.folder, "/Users/d/web");
+    let third = &s.spaces[s.in_order()[2]];
+    assert_eq!(third.workspace.folder, "/Users/d/web");
     assert_eq!(
-        s.pane_at("air/t50").map(|pane| s.spaces[2]
+        s.pane_at("air/t50").map(|pane| third
             .pages
             .values()
             .any(|p| p.terminals.contains_key(&pane))),
         Some(true)
     );
     assert_eq!(s.pane_at("air/t1"), first);
-    assert_eq!(s.selected, 1);
+    assert_eq!(s.selected, s.in_order()[1]);
 }
 
 #[test]
