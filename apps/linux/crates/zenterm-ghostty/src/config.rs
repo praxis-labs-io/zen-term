@@ -24,6 +24,24 @@ pub struct SurfaceConfig {
     pub scroll_multiplier: f64,
 }
 
+// Ghostty's own shortcuts for commands the app runs. Left bound, one still runs after its command moves or is unbound.
+const UNBOUND: [&str; 14] = [
+    "ctrl+=",
+    "ctrl++",
+    "ctrl+-",
+    "ctrl+0",
+    "shift+home",
+    "shift+end",
+    "shift+page_up",
+    "shift+page_down",
+    "ctrl+shift+arrow_up",
+    "ctrl+shift+arrow_down",
+    "ctrl+shift+a",
+    "ctrl+shift+j",
+    "ctrl+shift+super+j",
+    "ctrl+shift+alt+j",
+];
+
 impl Default for SurfaceConfig {
     fn default() -> Self {
         Self {
@@ -75,6 +93,9 @@ impl SurfaceConfig {
         let _ = writeln!(text, "window-padding-x = {}", self.padding_x);
         let _ = writeln!(text, "window-padding-y = {}", self.padding_y);
         let _ = writeln!(text, "window-padding-balance = true");
+        for chord in UNBOUND {
+            let _ = writeln!(text, "keybind = {chord}=unbind");
+        }
         text
     }
 }
@@ -105,8 +126,15 @@ pub(crate) fn fit_cells(pixels: u32, padding: u32, cell: u32) -> u16 {
 
 #[test]
 fn config_text_names_only_what_is_set() {
+    let settings = |config: &SurfaceConfig| {
+        let text = config.text();
+        let (settings, unbound) = text.split_at(text.find("keybind").unwrap());
+        assert_eq!(unbound.lines().count(), UNBOUND.len());
+        assert!(unbound.starts_with("keybind = ctrl+==unbind\n"));
+        settings.to_string()
+    };
     assert_eq!(
-        SurfaceConfig::default().text(),
+        settings(&SurfaceConfig::default()),
         "window-padding-x = 10\nwindow-padding-y = 8\nwindow-padding-balance = true\n"
     );
     let config = SurfaceConfig {
@@ -123,7 +151,7 @@ fn config_text_names_only_what_is_set() {
         scroll_multiplier: 1.0,
     };
     assert_eq!(
-        config.text(),
+        settings(&config),
         "font-family = \"JetBrains Monobackground = #000000\"\n\
          font-size = 13.5\n\
          background = #161b26\n\

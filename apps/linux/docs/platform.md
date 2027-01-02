@@ -24,6 +24,7 @@ Tested on AMD and Intel graphics, at 1x, 1.5x, 1.6x and 2x. Not tested on NVIDIA
 - **The app links it directly,** so a machine without it can't start the app.
 - **A page that plays sound can crash its process** when GStreamer's `good` plugins are missing. Without `gst-libav` some video stays blank. `zenterm-linux --media-check` names what a machine lacks.
 - **It can't take a picture of a page that was never shown.** So `page.read`, `page.eval` and `page.wait` are refused on one, and so is `page.eval --animate`.
+- **The second page stays blank without a desktop portal.** With no `xdg-desktop-portal` on the session bus, WebKitGTK gives every page after the first a size of 0 by 0. A test that starts the app with a bare environment needs `dbus-run-session --` in front of it.
 - **It paints white before a page's first drawing.** The pane's own color covers it until then.
 - **An address pattern can't name a port.** One that matches `localhost` matches every port on it.
 - **Back can bring a page that runs no script of ours,** so the theme is applied again.

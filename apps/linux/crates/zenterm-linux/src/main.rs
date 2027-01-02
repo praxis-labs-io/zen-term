@@ -1,4 +1,5 @@
 mod chrome;
+mod client_server;
 mod control;
 #[cfg(test)]
 mod design_lint;

@@ -44,6 +44,8 @@ pub trait PaneHost {
     fn closing(&self, _shell: &Shell, _hold: gtk4::gio::ApplicationHoldGuard) {}
     /// Gives pane `id`, which shows nowhere yet, the size in logical pixels it will show at.
     fn attach_unshown(&self, _id: i64, _width: i32, _height: i32) {}
+    /// Gives every terminal, shown or not, the font size in points that `resize` answers for the one it has.
+    fn resize_font(&self, _resize: &dyn Fn(f64) -> f64) {}
     /// Docks float pane `id` through its terminal's server, which answers later. False for a host with no server,
     /// whose window docks the float itself.
     fn dock(&self, _id: i64) -> bool {

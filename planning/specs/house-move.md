@@ -23,7 +23,7 @@ This spec holds the decisions and the steps. The tracker page holds the progress
 Three kinds of work wait:
 
 - **[Sessions and context](workspaces.md)** wait through step 7. [Kept pages](../../core/docs/storage.md#kept-pages) were the one part that went first.
-- **New Mac features** wait until Linux has 10 or fewer commands pending. 56 of 113 are pending. Fixes carry on.
+- **New Mac features** wait until Linux has 10 or fewer commands pending. 40 of 113 are pending. Fixes carry on.
 - **The rest of the core move** waits until after step 7. Work already started finishes.
 
 ## Step 1: Clean slate

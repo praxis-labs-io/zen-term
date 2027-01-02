@@ -532,6 +532,11 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           install_args: rust
+      - name: Check Rust formatting
+        run: |
+          rustup component add rustfmt
+          cargo fmt --manifest-path core/Cargo.toml --all --check
+          cargo fmt --manifest-path apps/linux/Cargo.toml --all --check
       - name: Install GTK, EGL and WebKitGTK
         run: |
           sudo apt-get update

@@ -45,6 +45,7 @@ UNTESTED = [
     "docs",
     "planning",
     ".agents",
+    ".claude/skills",
     "README.md",
     "ROADMAP.md",
     "AGENTS.md",

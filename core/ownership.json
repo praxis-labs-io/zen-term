@@ -1346,6 +1346,7 @@
     "apps/linux/crates/zenterm-linux/src/features/pages/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
     "apps/linux/crates/zenterm-linux/src/features/pages/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
     "apps/linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules",
+    "apps/linux/crates/zenterm-linux/src/client_server.rs": "answers the control socket's terminal questions over zenterm-server's client, and reads back whether a parent change whose reply was lost took, as the Mac's ParentCall does",
     "apps/linux/crates/zenterm-linux/src/server_documents.rs": "reads and writes the layout document over zenterm-server's client",
     "apps/ios/ZenTerm/Answer.swift": "the shape of an answer the bridge sends",
     "apps/ios/ZenTerm/AppModel.swift": "keeps the bridge the phone uses and the list and theme it last sent, and connects again when the line drops",
