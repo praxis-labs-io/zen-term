@@ -1,0 +1,28 @@
+{
+  "about": "Whether a `working` report is a finished turn. The core's agents::is_turn_over and isTurnOver in bridge/model.mjs are both tested against these.",
+  "measured_on": "Claude Code 2.1.358",
+  "measured": [
+    { "app": "claude-code", "message": "1 shell still running", "has_parent": false, "is_turn_over": true },
+    { "app": "claude-code", "message": "1 monitor still running", "has_parent": false, "is_turn_over": true },
+    { "app": "claude-code", "message": "1 shell, 1 monitor still running", "has_parent": false, "is_turn_over": true },
+    { "app": "claude-code", "message": "2 shells, 1 monitor still running", "has_parent": false, "is_turn_over": true },
+    { "app": "claude-code", "message": "", "has_parent": false, "is_turn_over": false }
+  ],
+  "made_up": [
+    { "app": "claude-code", "message": "1 shell still running", "has_parent": true, "is_turn_over": false },
+    { "app": "claude-code", "message": "12 shells still running", "has_parent": false, "is_turn_over": true },
+    { "app": "claude-code", "message": "3 monitors still running", "has_parent": false, "is_turn_over": true },
+    { "app": "claude-code", "message": "1 agent still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "1 shell, 1 agent still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "1 shell still running, 1 agent", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "Check that 1 shell still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "1 shell still running\n", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "1 Shell still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "1 shell,1 monitor still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "shell still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": "٣ shells still running", "has_parent": false, "is_turn_over": false },
+    { "app": "claude-code", "message": " still running", "has_parent": false, "is_turn_over": false },
+    { "app": "pi", "message": "1 shell still running", "has_parent": false, "is_turn_over": false },
+    { "app": "", "message": "1 shell still running", "has_parent": false, "is_turn_over": false }
+  ]
+}

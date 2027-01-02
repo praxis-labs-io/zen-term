@@ -1,3 +1,4 @@
+pub mod agents;
 mod characters;
 pub mod commands;
 pub mod config;
