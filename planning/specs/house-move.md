@@ -91,6 +91,7 @@ The Mac already sorts its code by feature: `Agents`, `Machines`, `Palette`, `Pan
 - **Only features match.** GTK and AppKit code does not pair up file for file, and forcing it would add empty files.
 - **Files both apps use move to `core/`.** The Linux app reads its page styles, page scripts and icons from the Mac app's folder, so after the move one app would depend on the other. Swift bundles files only inside its own targets, so the Mac may take them through `ZenTermCore`.
 - **It is separate from the move** because Rust imports change with the folders. The move stays a pure move.
+- **The iPhone app's code says ZenTerm, as the phone does.** Its folders, targets, Apple ID and the bridge's state folder take the name in a pull request of their own, before anyone else has the app. iOS treats a new Apple ID as a new app.
 
 ### Before the first folder is renamed
 
