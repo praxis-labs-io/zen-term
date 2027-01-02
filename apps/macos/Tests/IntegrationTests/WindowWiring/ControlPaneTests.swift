@@ -101,7 +101,7 @@ final class ControlPaneTests: WindowTestCase {
         return opened
     }
 
-    func test_closeRefusesABusyPaneWithoutForce() throws {
+    func test_closeRefusesABusyPaneWithoutForce_andAnotherPanesByName() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
         let opened = PaneResult(pane: try split(c, caller))
@@ -118,9 +118,26 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(refusal.details?.closesWindow, false)
         XCTAssertEqual(panes(c).count, 2)
 
+        let byName = ControlArgs(force: true, pane: .name("review"))
+        let asCaller = ControlCaller(pane: caller, cwd: nil)
+        c.controlCoordinator.updateRecord(pane: opened.pane) { $0.name = "review" }
+        XCTAssertEqual(
+            try error(send(.paneClose, byName, from: asCaller)),
+            ControlError(
+                .refused,
+                "You started no pane named review. Pane \(opened.pane) has that name. Name it by its address."))
+        XCTAssertEqual(try send(.paneFocus, byName, from: asCaller).isSuccess, true)
         XCTAssertEqual(try send(.paneClose, ControlArgs(force: true, pane: .token(opened.pane))).isSuccess, true)
         XCTAssertEqual(panes(c).map(\.token), [caller])
         XCTAssertTrue(busy.terminated)
+
+        let own = try split(c, caller)
+        c.controlCoordinator.updateRecord(pane: own) {
+            $0.name = "review"
+            $0.parent = caller
+        }
+        XCTAssertEqual(try send(.paneClose, byName, from: asCaller).isSuccess, true)
+        XCTAssertEqual(panes(c).map(\.token), [caller])
     }
 
     func test_closingAnAgentPane_closesTheFloatUnderItsDockedShell_andKeepsTheShell() throws {

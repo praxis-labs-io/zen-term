@@ -82,7 +82,7 @@ Unknown fields are ignored, in `args` too.
 | `unsupported_version` | `v` is newer than the app speaks |
 | `not_found` | a target names nothing that exists |
 | `ambiguous` | a target names more than one thing |
-| `refused` | the command would end running work, or does not apply to its target. It has `details` when `force` would go ahead |
+| `refused` | the command would end running work, does not apply to its target, or was given the name of a pane the caller didn't start. It has `details` when `force` would go ahead |
 | `failed` | the app could not do it |
 | `not_shown` | no pane shows the relayed `caller.terminal` |
 
@@ -111,8 +111,9 @@ A `refused` close says what `force` would end:
 
 - **Use the terminal address when a pane has one.** It survives an app relaunch for as long as the server keeps the terminal. A page has none, so use its token.
 - A token is unique across the app and never reused. A string of digits is read as a token.
-- A name is unique among the open panes one parent started. It reaches the caller's own pane of that name first, then the one open pane with that name. More than one is `ambiguous`.
-- **A name can reach a pane the caller didn't start.** Once the caller's own pane of that name has exited, the name goes to another parent's open pane that has it. With none open, `zen pane read`, `zen pane get` and `zen wait` answer for one that ended. The terminal address always means one pane.
+- A name reaches the caller's own pane of that name first, then the one open pane with that name. More than one is `ambiguous`. So is a name that two of the caller's own open panes have, and the message gives both addresses.
+- **`zen pane close`, `send`, `keys` and `interrupt` find by name only a pane the caller started,** and so does `pane.close`. A name that only other panes have is `refused`, and the message gives their addresses. This holds with an app and without one.
+- **For every other command, a name can reach a pane the caller didn't start.** Once the caller's own pane of that name has exited, the name goes to another parent's open pane that has it. With none open, `zen pane read`, `zen pane get` and `zen wait` answer for one that ended. The terminal address always means one pane.
 - A string that is one pane's name and another's terminal address is `ambiguous`.
 
 **Workspaces:**

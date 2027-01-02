@@ -25,8 +25,10 @@ struct OpenPanes {
         }
     }
 
-    func terminal(_ address: ControlAddress.Pane) -> Result<Place, ControlError> {
-        controlPaneTarget(address: address.target, panes: listed).found.map { places[$0] }
+    func terminal(_ address: ControlAddress.Pane, for cmd: ControlCommand) -> Result<Place, ControlError> {
+        controlPaneTarget(address: address.target, panes: listed, onlyCallers: cmd == .paneClose).found.map {
+            places[$0]
+        }
     }
 
     func page(_ address: ControlAddress.Pane, for cmd: ControlCommand, reach: PageReach?) -> PagePlace? {

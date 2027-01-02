@@ -50,16 +50,16 @@ fn a_name_reaches_the_callers_own_pane_then_the_only_pane_with_it() {
         terminal(2, "review", true),
         terminal(3, "index", false),
     ];
-    assert_eq!(pane_target(&named("review"), &panes), Ok(1));
-    assert_eq!(pane_target(&named("index"), &panes), Ok(2));
-    assert_eq!(pane_target(&named("t1"), &panes), Ok(0));
-    assert_eq!(pane_target(&PaneAddress::Token(3), &panes), Ok(2));
+    assert_eq!(pane_target(&named("review"), &panes, false), Ok(1));
+    assert_eq!(pane_target(&named("index"), &panes, false), Ok(2));
+    assert_eq!(pane_target(&named("t1"), &panes, false), Ok(0));
+    assert_eq!(pane_target(&PaneAddress::Token(3), &panes, false), Ok(2));
     assert_eq!(
-        pane_target(&named("missing"), &panes),
+        pane_target(&named("missing"), &panes, false),
         Err(refusal(Code::NotFound, "There is no pane named missing."))
     );
     assert_eq!(
-        pane_target(&PaneAddress::Token(9), &panes),
+        pane_target(&PaneAddress::Token(9), &panes, false),
         Err(refusal(Code::NotFound, "There is no pane 9."))
     );
 }
@@ -68,18 +68,99 @@ fn a_name_reaches_the_callers_own_pane_then_the_only_pane_with_it() {
 fn a_name_or_token_several_panes_have_is_ambiguous() {
     let panes = [terminal(1, "review", false), terminal(2, "review", false)];
     assert_eq!(
-        pane_target(&named("review"), &panes),
+        pane_target(&named("review"), &panes, false),
         Err(refusal(Code::Ambiguous, "2 panes are named review."))
     );
     let mut away = terminal(1, "index", false);
     away.address = Some("air/t1".to_string());
     assert_eq!(
-        pane_target(&PaneAddress::Token(1), &[panes[0].clone(), away]),
+        pane_target(&PaneAddress::Token(1), &[panes[0].clone(), away], false),
         Err(refusal(
             Code::Ambiguous,
             "2 panes are pane 1: t1, air/t1. Name one by its address."
         ))
     );
+}
+
+#[test]
+fn a_close_a_send_keys_and_an_interrupt_find_by_name_only_a_pane_the_caller_started() {
+    let others = [terminal(1, "review", false), terminal(2, "index", true)];
+    let refused = refusal(
+        Code::Refused,
+        "You started no pane named review. Pane t1 has that name. Name it by its address.",
+    );
+    assert_eq!(
+        pane_target(&named("review"), &others, true),
+        Err(refused.clone())
+    );
+    assert_eq!(pane_target(&named("review"), &others, false), Ok(0));
+    assert_eq!(pane_target(&named("index"), &others, true), Ok(1));
+    for address in [named("t1"), PaneAddress::Token(1)] {
+        assert_eq!(pane_target(&address, &others, true), Ok(0));
+    }
+    let two = [
+        terminal(1, "review", false),
+        terminal(3, "review", false),
+        terminal(4, "review", false),
+    ];
+    assert_eq!(
+        pane_target(&named("review"), &two, true),
+        Err(refusal(
+            Code::Refused,
+            "You started no pane named review. Panes t1, t3 and t4 have that name. Name one by its address."
+        ))
+    );
+    assert_eq!(
+        pane_target(&named("missing"), &two, true),
+        Err(refusal(Code::NotFound, "There is no pane named missing."))
+    );
+}
+
+#[test]
+fn a_close_finds_by_name_only_a_page_the_caller_opened() {
+    let panes = [page(50, "docs", false), page(51, "notes", true)];
+    let refused = |command, address| page_target_refusal(command, &address, &panes, None, None);
+    let close = ControlCommand::PaneClose;
+    assert_eq!(
+        refused(close, named("docs")),
+        Some(refusal(
+            Code::Refused,
+            "You started no pane named docs. Pane 50 has that name. Name it by its address."
+        ))
+    );
+    assert_eq!(refused(close, PaneAddress::Token(50)), None);
+    assert_eq!(refused(close, named("notes")), None);
+    assert_eq!(refused(ControlCommand::PageRead, named("docs")), None);
+}
+
+#[test]
+fn a_name_two_of_the_callers_own_panes_have_is_ambiguous_for_every_command() {
+    let panes = [
+        terminal(1, "review", true),
+        terminal(2, "review", true),
+        terminal(3, "review", false),
+    ];
+    let both = refusal(
+        Code::Ambiguous,
+        "2 of your panes are named review: t1 and t2. Name one by its address.",
+    );
+    for only_callers in [true, false] {
+        assert_eq!(
+            pane_target(&named("review"), &panes, only_callers),
+            Err(both.clone())
+        );
+        assert_eq!(pane_target(&named("t2"), &panes, only_callers), Ok(1));
+    }
+    let panes = [terminal(1, "docs", true), page(50, "docs", true)];
+    for &command in PAGE_COMMANDS {
+        assert_eq!(
+            page_target_refusal(command, &named("docs"), &panes, None, None),
+            Some(refusal(
+                Code::Ambiguous,
+                "2 of your panes are named docs: t1 and 50. Name one by its address."
+            ))
+        );
+    }
 }
 
 #[test]
@@ -89,14 +170,14 @@ fn a_name_that_is_another_terminals_address_is_ambiguous() {
         Code::Ambiguous,
         "t2 is the name of pane 1 and the address of pane 2.",
     );
-    assert_eq!(pane_target(&named("t2"), &panes), Err(both.clone()));
+    assert_eq!(pane_target(&named("t2"), &panes, false), Err(both.clone()));
     let panes = [page(1, "t2", true), terminal(2, "index", false)];
     let refused = |command| page_target_refusal(command, &named("t2"), &panes, None, None);
     assert_eq!(refused(ControlCommand::PaneClose), Some(both.clone()));
     assert_eq!(refused(ControlCommand::PaneFocus), Some(both));
     assert_eq!(refused(ControlCommand::PageOpen), None);
     let itself = [terminal(2, "t2", false)];
-    assert_eq!(pane_target(&named("t2"), &itself), Ok(0));
+    assert_eq!(pane_target(&named("t2"), &itself, false), Ok(0));
 }
 
 #[test]

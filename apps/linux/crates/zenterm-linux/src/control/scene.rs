@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use zenterm_core::{
     control::{
         AgentKey, AgentNeed, AgentState, AgentStatus, BoundsSpace, ControlAddress, ControlCaller,
-        ControlError, ControlErrorCode as Code, ControlRequest, Drawer, ListAgent, ListPane,
-        ListProcess, ListTab, ListWorkspace, TargetPane, TargetTab, TargetWorkspace, ViewResult,
-        ViewServer, ViewTab, ViewWindow, ViewWorkspace, WireBounds, WireSize, page_target,
-        page_target_refusal, pane_target, tab_target, workspace_target,
+        ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
+        ListAgent, ListPane, ListProcess, ListTab, ListWorkspace, TargetPane, TargetTab,
+        TargetWorkspace, ViewResult, ViewServer, ViewTab, ViewWindow, ViewWorkspace, WireBounds,
+        WireSize, page_target, page_target_refusal, pane_target, tab_target, workspace_target,
     },
     keymap::KeyAction,
     panes::PaneRect,
@@ -284,7 +284,7 @@ impl Scene<'_> {
             return Ok(page);
         }
         let listed = self.listed(req.caller.as_ref(), facts);
-        pane_target(address, &listed).map(|index| self.panes()[index])
+        pane_target(address, &listed, req.cmd == Cmd::PaneClose).map(|index| self.panes()[index])
     }
 
     pub fn tab_at(&self, address: &str) -> Result<(usize, i64), ControlError> {

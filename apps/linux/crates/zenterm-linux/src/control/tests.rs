@@ -1621,6 +1621,24 @@ fn a_name_two_panes_have_reaches_the_callers_own() {
 }
 
 #[test]
+fn a_close_finds_by_name_only_a_pane_the_caller_started() {
+    let mut rig = two_parents_with_a_helper_named_review();
+    let closed = rig.send_as(2, "pane.close", json!({"pane": "review"}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t4"]);
+    let again = rig.send_as(2, "pane.close", json!({"pane": "review"}));
+    assert_eq!(again["error"]["code"], "refused", "{again}");
+    assert_eq!(
+        again["error"]["message"],
+        "You started no pane named review. Pane t5 has that name. Name it by its address."
+    );
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t4"]);
+    let addressed = rig.send_as(2, "pane.close", json!({"pane": "t5"}));
+    assert_eq!(addressed["ok"], true, "{addressed}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t4", "t5"]);
+}
+
+#[test]
 fn a_caller_no_pane_holds_still_closes_a_terminal() {
     let mut rig = Rig::new();
     rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));

@@ -8,7 +8,7 @@ import TerminalKit
 extension ControlResponder {
     func pane(_ address: ControlAddress.Pane?, for request: ControlRequest) -> Result<PanePlace, ControlError> {
         if let address {
-            return openPanes(for: request).terminal(address)
+            return openPanes(for: request).terminal(address, for: request.cmd)
                 .map { PanePlace(window: $0.window, tab: $0.tab, pane: $0.pane) }
         }
         return caller(request).flatMap { context in

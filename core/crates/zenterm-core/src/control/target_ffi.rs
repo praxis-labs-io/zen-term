@@ -45,8 +45,12 @@ impl From<Result<usize, ControlError>> for ControlTarget {
 
 /// [`pane_target`] for Swift.
 #[cfg_attr(feature = "ffi", uniffi::export)]
-pub fn control_pane_target(address: PaneAddress, panes: Vec<TargetPane>) -> ControlTarget {
-    pane_target(&address, &panes).into()
+pub fn control_pane_target(
+    address: PaneAddress,
+    panes: Vec<TargetPane>,
+    only_callers: bool,
+) -> ControlTarget {
+    pane_target(&address, &panes, only_callers).into()
 }
 
 /// [`page_target`] for Swift.

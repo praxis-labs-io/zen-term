@@ -28,6 +28,10 @@ impl TargetPane {
         self.page.is_none() && self.address.as_deref() == Some(address)
     }
 
+    fn spelled_address(&self) -> String {
+        self.address.clone().unwrap_or_else(|| self.argument())
+    }
+
     fn argument(&self) -> String {
         self.token
             .map(|token| token.to_string())
@@ -62,8 +66,13 @@ pub struct TargetWorkspace {
     pub is_elsewhere: bool,
 }
 
-/// The index of the terminal `address` names. A name reaches the caller's own pane first.
-pub fn pane_target(address: &PaneAddress, panes: &[TargetPane]) -> Result<usize, ControlError> {
+/// The index of the terminal `address` names. A name reaches the caller's own pane first, and no other pane when
+/// `only_callers` is set, as it is for a close, a send, keys and an interrupt.
+pub fn pane_target(
+    address: &PaneAddress,
+    panes: &[TargetPane],
+    only_callers: bool,
+) -> Result<usize, ControlError> {
     let terminals = || panes.iter().enumerate().filter(|(_, p)| p.page.is_none());
     let refused = |code: Code, message: String| Err(ControlError::new(code, message));
     let name = match address {
@@ -91,6 +100,9 @@ pub fn pane_target(address: &PaneAddress, panes: &[TargetPane]) -> Result<usize,
             };
         }
     };
+    if let Some(refusal) = name_refusal(name, panes, only_callers) {
+        return Err(refusal);
+    }
     let named: Vec<_> = terminals().filter(|(_, p)| p.is_named(name)).collect();
     let own = named.iter().find(|(_, pane)| pane.started_by_caller);
     if own.is_none() && named.len() > 1 {
@@ -142,8 +154,8 @@ pub fn page_target(
     .map(|(at, _)| at)
 }
 
-/// Why `command` may not act on the page `address` names: the caller may not reach it, or a terminal has the page's
-/// name for its address. A caller on `callers_machine` leaves that machine out of its own addresses.
+/// Why `command` may not act on the page `address` names: the caller may not reach it, or not by its name, or a terminal
+/// has the page's name for its address. A caller on `callers_machine` leaves that machine out of its own addresses.
 pub fn page_target_refusal(
     command: ControlCommand,
     address: &PaneAddress,
@@ -152,10 +164,14 @@ pub fn page_target_refusal(
     callers_machine: Option<&str>,
 ) -> Option<ControlError> {
     let page = &panes[page_target(command, address, panes, reach)?];
-    let ambiguity = || {
+    let misnamed = || {
         let PaneAddress::Name(name) = address else {
             return None;
         };
+        let refusal = name_refusal(name, panes, command == ControlCommand::PaneClose);
+        if refusal.is_some() {
+            return refusal;
+        }
         let addressed = match callers_machine {
             Some(machine) if !name.contains('/') => {
                 let there = format!("{machine}/{name}");
@@ -165,7 +181,44 @@ pub fn page_target_refusal(
         }?;
         takes_a_page(command).then(|| page.ambiguity(name, addressed))
     };
-    unreached(command, page, reach).or_else(ambiguity)
+    unreached(command, page, reach).or_else(misnamed)
+}
+
+// An address still reaches the pane, so a name that is also one is left to the ambiguity between the two.
+fn name_refusal(name: &str, panes: &[TargetPane], only_callers: bool) -> Option<ControlError> {
+    let named: Vec<_> = panes.iter().filter(|pane| pane.is_named(name)).collect();
+    let own: Vec<_> = named
+        .iter()
+        .filter(|pane| pane.started_by_caller)
+        .copied()
+        .collect();
+    let addresses = |panes: &[&TargetPane]| {
+        let all: Vec<_> = panes.iter().map(|pane| pane.spelled_address()).collect();
+        match all.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => all.concat(),
+        }
+    };
+    if own.len() > 1 {
+        let (count, addresses) = (own.len(), addresses(&own));
+        return Some(ControlError::new(
+            Code::Ambiguous,
+            format!(
+                "{count} of your panes are named {name}: {addresses}. Name one by its address."
+            ),
+        ));
+    }
+    if !only_callers || !own.is_empty() || named.is_empty() || panes.iter().any(|p| p.is_at(name)) {
+        return None;
+    }
+    let others = match named.len() {
+        1 => format!("Pane {} has that name. Name it", addresses(&named)),
+        _ => format!("Panes {} have that name. Name one", addresses(&named)),
+    };
+    Some(ControlError::new(
+        Code::Refused,
+        format!("You started no pane named {name}. {others} by its address."),
+    ))
 }
 
 fn unreached(

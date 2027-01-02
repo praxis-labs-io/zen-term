@@ -95,7 +95,10 @@ struct ServerLayout {
 
     var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
 
-    func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
+    // `onlyCallers` is set for a close, a send, keys and an interrupt, which find by name only a pane the caller started.
+    func pane(
+        _ address: ControlAddress.Pane?, onlyCallers: Bool = false, beside pages: [TargetPane] = []
+    ) throws(ZenFailure) -> ServerTerminal {
         guard let address else {
             guard let callerTerminal else { throw Self.failure(.notFound, "No pane is open.") }
             return callerTerminal
@@ -103,7 +106,9 @@ struct ServerLayout {
         if case .name(let name) = address, let machine = offlineMachine(holding: name) {
             throw .app(OfflineRefusal.message(machine.name))
         }
-        switch controlPaneTarget(address: address.target, panes: terminals.map(target)).found {
+        switch controlPaneTarget(
+            address: address.target, panes: terminals.map(target) + pages, onlyCallers: onlyCallers
+        ).found {
         case .success(let at): return terminals[at]
         case .failure(let error): throw Self.failure(error)
         }

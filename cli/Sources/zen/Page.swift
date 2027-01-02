@@ -22,26 +22,33 @@ enum Page {
     static let kind = "page"
 
     static func find(
-        _ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?, ownedByCaller: Bool = false
+        _ address: ControlAddress.Pane?, for cmd: ControlCommand = .pageRead, in view: ViewResult?, caller: Int?,
+        ownedByCaller: Bool = false
     ) throws(ZenFailure) -> ListResult.Pane? {
         guard let address, let view else { return nil }
         if ownedByCaller, caller == nil { return nil }
-        let panes = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
-            .filter { !ownedByCaller || $0.kind != kind || $0.parent == caller }
-        let listed = panes.map { pane in
+        let panes = panes(in: view).filter { !ownedByCaller || $0.kind != kind || $0.parent == caller }
+        let listed = targets(panes, caller: caller)
+        if let refusal = controlPageTargetRefusal(
+            command: cmd.rawValue, address: address.target, panes: listed, reach: nil, callersMachine: nil)
+        {
+            throw ServerLayout.failure(ControlError(refusal))
+        }
+        return controlPageTarget(command: cmd.rawValue, address: address.target, panes: listed, reach: nil)
+            .map { panes[Int($0)] }
+    }
+
+    static func panes(in view: ViewResult) -> [ListResult.Pane] {
+        view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
+    }
+
+    static func targets(_ panes: [ListResult.Pane], caller: Int?) -> [TargetPane] {
+        panes.map { pane in
             TargetPane(
                 token: pane.token.map(Int64.init), address: pane.address, name: pane.name,
                 startedByCaller: caller != nil && pane.parent == caller,
                 page: pane.kind == kind ? PageOwner(agent: nil, opener: nil) : nil)
         }
-        let cmd = ControlCommand.pageRead.rawValue
-        if let refusal = controlPageTargetRefusal(
-            command: cmd, address: address.target, panes: listed, reach: nil, callersMachine: nil)
-        {
-            throw ServerLayout.failure(ControlError(refusal))
-        }
-        return controlPageTarget(command: cmd, address: address.target, panes: listed, reach: nil)
-            .map { panes[Int($0)] }
     }
 
     static func refusal(_ page: ListResult.Pane, command: String) -> ZenFailure {
@@ -109,8 +116,12 @@ enum Page {
 }
 
 extension ServerPaneVerbs {
-    func page(_ address: ControlAddress.Pane?) throws(ZenFailure) -> (app: ControlClient, page: ListResult.Pane)? {
-        guard let app, let page = try Page.find(address, in: shown, caller: app.caller?.pane) else { return nil }
+    func page(
+        _ address: ControlAddress.Pane?, for cmd: ControlCommand = .pageRead
+    ) throws(ZenFailure) -> (app: ControlClient, page: ListResult.Pane)? {
+        guard let app, let page = try Page.find(address, for: cmd, in: shown, caller: app.caller?.pane) else {
+            return nil
+        }
         return (app, page)
     }
 
