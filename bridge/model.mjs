@@ -35,9 +35,10 @@ export function applyEvent(state, { seq, type, terminal: address, data }, now = 
   return { seq, terminals, machines };
 }
 
-// A server keeps the first `status_ms` it heard for a terminal on another machine until that machine reconnects.
+// A server keeps the first `status_ms` it heard for a terminal on another machine until that machine reconnects. For an agent
+// with only commands left, it is when the turn began.
 function aged(terminal) {
-  return machineOf(terminal.address) ? { ...terminal, status_ms: null } : terminal;
+  return machineOf(terminal.address) || isTurnOver(terminal) ? { ...terminal, status_ms: null } : terminal;
 }
 
 function changes(type, data, before, now) {
@@ -159,6 +160,7 @@ function row(terminal, { workspaces, offline, here, names }) {
     endsWithParent: terminal.die_with_parent ?? false,
     state: seenState(terminal),
     isTurnOver: reportedState(terminal) === "done",
+    hasCommandsLeft: isTurnOver(terminal),
     asks: blocked ? { kind: blocked.kind ?? null, message: withoutReordering(blocked.msg ?? "") } : null,
     takesReply: takesReply(terminal),
     message: withoutReordering(status?.msg ?? ""),

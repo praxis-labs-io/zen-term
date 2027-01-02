@@ -173,6 +173,8 @@ test("an agent that left a command running is done from then, and one that an ag
   const after = ["t1", "t2"].reduce(
     (state, terminal, at) => applyEvent(state, { seq: 11 + at, type: "status", terminal, data: { status } }, 50), before);
   assert.deepEqual(view(after).agents.map(({ state, stateSince }) => [state, stateSince]), [["done", 50], ["working", 5]]);
+  const read = stateOf(agent("t1", "working", { status, status_ms: 5, labels }));
+  assert.equal(view(read).agents[0].stateSince, null, "the server's time is when the turn began");
 });
 
 test("a workspace takes its given name, then its worktree's, then its folder's", () => {

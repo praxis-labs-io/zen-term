@@ -184,7 +184,9 @@ test("an agent that answers with a command still running sends its end, and the 
   assert.deepEqual(label(LAUNCH + 6, "t1", UNSEEN), ["agent t1: Done"]);
   followTurn("t2");
   assert.deepEqual(report(LAUNCH + 7, "t2", "working", left), ["agent t2: Done"]);
-  assert.deepEqual(report(LAUNCH + 8, "t3", "working", left), [], "a helper that waits has not stopped");
+  assert.deepEqual(report(LAUNCH + 8, "t2", "working"), []);
+  assert.deepEqual(report(LAUNCH + 9, "t2", "done"), ["agent t2: Done"], "the phone asked for what the command found");
+  assert.deepEqual(report(LAUNCH + 10, "t3", "working", left), [], "a helper that waits has not stopped");
 });
 
 test("a turn that ended before launch sends nothing when its label comes after", () => {
