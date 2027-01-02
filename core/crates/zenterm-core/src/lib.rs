@@ -26,6 +26,12 @@ pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// The page that files a new issue about ZenTerm.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn new_issue_address() -> String {
+    "https://github.com/praxis-labs-io/zen-term/issues/new".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

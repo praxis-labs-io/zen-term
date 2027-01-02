@@ -13,6 +13,7 @@ use crate::features::{
     nav_drag::dnd::{self, Payload},
     pages::pages,
     palette::palette::{self, Kind, Palette},
+    palette::palette_input,
     panes::floats::LineageKeys,
     panes::identity::{self, Running},
     panes::pane_view::{Content, PaneHost, Preview},
@@ -188,6 +189,7 @@ pub(super) fn runs_in_window(cmd: C) -> bool {
                 | C::IncreaseFontSize
                 | C::DecreaseFontSize
                 | C::ResetFontSize
+                | C::ReportIssue
         )
 }
 fn runs_in_terminal(cmd: C) -> bool {
@@ -513,7 +515,7 @@ impl Window {
         });
         crate::features::tool_floats::tool_float_view::layer(&ui);
         ui.toolbar();
-        palette::connect(&ui);
+        palette_input::connect(&ui);
         ui.keys(&window);
         ui.watch_config();
         ui.reload(true);
@@ -1384,6 +1386,24 @@ impl Window {
         let size = self.shell.borrow().config.font_size;
         self.host.resize_font(&|_| size)
     }
+    fn report_issue(&self) {
+        let address = zenterm_core::new_issue_address();
+        let notifier = self.notifier.clone();
+        gtk4::UriLauncher::new(&address).launch(
+            Some(&self.window()),
+            gtk4::gio::Cancellable::NONE,
+            move |opened| match opened {
+                Err(error) if !error.matches(gtk4::DialogError::Dismissed) => {
+                    notifier.notify(&Notice {
+                        pane: None,
+                        summary: "Can't Open Your Browser".to_string(),
+                        body: format!("Report the issue at {address}"),
+                    })
+                }
+                _ => {}
+            },
+        )
+    }
     pub(crate) fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
@@ -1425,6 +1445,7 @@ impl Window {
                 C::IncreaseFontSize => self.step_font_size(1.0),
                 C::DecreaseFontSize => self.step_font_size(-1.0),
                 C::ResetFontSize => self.reset_font_size(),
+                C::ReportIssue => self.report_issue(),
                 C::FillScreen => {
                     let w = self.window();
                     w.set_fullscreened(!w.is_fullscreen())
