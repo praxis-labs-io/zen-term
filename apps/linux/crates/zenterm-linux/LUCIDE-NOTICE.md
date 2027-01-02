@@ -100,7 +100,7 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 
 The `zen-symbol-<glyph>-symbolic` icons are the glyphs a tool float's `icon:` names by SF Symbol, generated from Lucide 1.8.0 at the same stroke width 1.75. Of these, `code`, `database` and `lock` are Feather-derived.
 
-The process chips draw the Mac app's Lucide glyphs from `apps/macos/Sources/ZenTerm/Resources` at their own stroke width 2, outlined the same way, as `zen-chip-<glyph>-symbolic`: `app-window`, `bot`, `columns-2`, `database`, `file-text`, `flask-conical`, `folder`, `gauge`, `hammer`, `hourglass`, `key-round`, `package`, `panel-top`, `scroll-text`, `search`, `send`, `server`, `settings`, `terminal` and `text-cursor-input`. Of these, `database`, `search`, `server` and `terminal` are Feather-derived.
+The process chips draw the Lucide glyphs in `core/assets/icons` at their own stroke width 2, outlined the same way, as `zen-chip-<glyph>-symbolic`: `app-window`, `bot`, `columns-2`, `database`, `file-text`, `flask-conical`, `folder`, `gauge`, `hammer`, `hourglass`, `key-round`, `package`, `panel-top`, `scroll-text`, `search`, `send`, `server`, `settings`, `terminal` and `text-cursor-input`. Of these, `database`, `search`, `server` and `terminal` are Feather-derived.
 
 
 ```text

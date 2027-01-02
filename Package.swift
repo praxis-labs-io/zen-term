@@ -175,6 +175,7 @@ let package = Package(
             path: "apps/macos/Sources/ZenTerm",
             resources: [
                 .copy("Resources"),
+                .copy("../../../../core/assets"),
                 .copy("Themes"),
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]

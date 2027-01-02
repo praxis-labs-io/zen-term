@@ -1,6 +1,6 @@
 # zenterm-core
 
-The rules both desktop apps share, in Rust. A rule is an order, a name, a state or a refusal. Each app draws its own view over it.
+The rules both desktop apps share, in Rust. A rule is an order, a name, a state or a refusal. Each app draws its own view over it. `assets/` holds the page styles, page scripts and program icons both apps draw.
 
 ## Who calls it
 
