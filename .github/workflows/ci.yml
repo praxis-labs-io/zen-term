@@ -64,18 +64,18 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if grep -Eq '^(linux/|core/|vendor/ghostty$|patches/ghostty-.*\.patch$|bin/(build-linux-ghostty|lib/ghostty-patches\.sh)$|mise\.toml$|\.gitmodules$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(apps/linux/|core/|vendor/ghostty$|patches/ghostty-.*\.patch$|bin/(build-linux-ghostty|lib/ghostty-patches\.sh)$|mise\.toml$|\.gitmodules$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'linux_app=true' >> "$GITHUB_OUTPUT"
           else
             echo 'linux_app=false' >> "$GITHUB_OUTPUT"
           fi
           # The bridge holds a copy of ZenTerm's program icons, and the app takes its icons from ZenTerm's.
-          if grep -Eq '^(bridge/|bin/(lib/|tests/)?phone-bridge(\.mjs)?$|Sources/ZenTerm/UI/ProcessIcon\.swift$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(bridge/|bin/(lib/|tests/)?phone-bridge(\.mjs)?$|apps/macos/Sources/ZenTerm/UI/ProcessIcon\.swift$|apps/macos/Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'bridge=true' >> "$GITHUB_OUTPUT"
           else
             echo 'bridge=false' >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(apps/ios/|bridge/|icon/zen-term-avatar-1024\.png$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(apps/ios/|bridge/|apps/macos/icon/zen-term-avatar-1024\.png$|apps/macos/Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'ios_app=true' >> "$GITHUB_OUTPUT"
           else
             echo 'ios_app=false' >> "$GITHUB_OUTPUT"
@@ -581,10 +581,10 @@ jobs:
             .build/linux-ghostty/ghostty-prefix/include
             .build/linux-ghostty/ghostty-prefix/lib/*.so
             .build/linux-ghostty/ghostty-prefix/zenterm-linux-ghostty-inputs
-          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch', 'linux/patches/*.patch') }}
+          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch', 'apps/linux/patches/*.patch') }}
       - run: bin/build-linux-ghostty
-      - run: cargo test --locked --manifest-path linux/Cargo.toml
-      - run: cargo build --locked --manifest-path linux/Cargo.toml
+      - run: cargo test --locked --manifest-path apps/linux/Cargo.toml
+      - run: cargo build --locked --manifest-path apps/linux/Cargo.toml
 
   bridge:
     name: Bridge

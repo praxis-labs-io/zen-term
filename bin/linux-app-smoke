@@ -2,14 +2,14 @@
 # Drives a built zenterm-linux with the real zen CLI in headless Sway, an isolated runtime folder and server session.
 #
 #   bin/linux-app-smoke    needs sway, wtype, wl-clipboard, python3, pstree, prlimit, zenterm-server and zen on PATH
-#                          (or $ZEN), and a built linux/target/debug/zenterm-linux
+#                          (or $ZEN), and a built apps/linux/target/debug/zenterm-linux
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-app="$root/linux/target/debug/zenterm-linux"
+app="$root/apps/linux/target/debug/zenterm-linux"
 zen_bin="${ZEN:-$(command -v zen)}"
 server_bin="$(command -v zenterm-server)"
 [[ -x $app && -x $zen_bin && -x $server_bin ]] || {
-    echo "usage: bin/linux-app-smoke, after cargo build --manifest-path linux/Cargo.toml, with zen and zenterm-server on PATH" >&2
+    echo "usage: bin/linux-app-smoke, after cargo build --manifest-path apps/linux/Cargo.toml, with zen and zenterm-server on PATH" >&2
     exit 2
 }
 work="$(mktemp -d /tmp/zt-XXXX)"

@@ -21,7 +21,7 @@ reruns only when the ghostty pin, the zen-server pin, a patch,
 `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run` and `bin/check` stop and tell you when one of those
 changed since your last build. Its outputs are gitignored and per-machine, so a fresh git
 worktree needs `Frameworks/GhosttyKit.xcframework` and
-`Sources/TerminalKit/Resources/ghostty-resources` symlinked in from the main
+`apps/macos/Sources/TerminalKit/Resources/ghostty-resources` symlinked in from the main
 checkout or the build fails.
 
 `bin/build-zenterm-core` builds the shared Rust crate in `core/crates/zenterm-core`
@@ -91,7 +91,7 @@ musl targets and links it into each `zen`.
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, script tests, then build, `bin/check-warnings`, test and `bin/check-test-times` |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`. It also greps `docs/` and `README.md` for the copy rules |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `apps/macos/Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
@@ -116,7 +116,7 @@ entry stale, which also fails until you run `bin/lint --prune <rule>`. After mov
 renaming a file, run `bin/lint --move <old path> <new path>`.
 
 `bin/run` and `bin/check` point git at `.githooks`, unless you set
-`core.hooksPath` yourself. Its pre-commit hook runs `bin/check-rule-ownership` when files under `linux/`,
+`core.hooksPath` yourself. Its pre-commit hook runs `bin/check-rule-ownership` when files under `apps/linux/`,
 `core/` or `Sources/` are staged, and `bin/lint` on the staged Swift files under
 `Sources` and `Tests`.
 
@@ -276,9 +276,9 @@ true right now. If your change makes one wrong, the change fixes it. They hold o
 load-bearing now: no history, rejected designs, or measurements. The why of a change goes in
 the pull request.
 
-The other folders are not descriptions of the app today. `docs/specs/` holds plans for work in
-flight, `docs/wip/` holds concepts with nothing scheduled, `docs/product/` holds product
-direction, and `docs/research/` and `docs/agent-evals/` hold dated reports.
+The other folders are not descriptions of the app today. `planning/specs/` holds plans for work in
+flight, `planning/ideas/` holds concepts with nothing scheduled, `planning/product/` holds product
+direction, and `planning/research/` and `planning/evals/` hold dated reports.
 
 | You changed | Read |
 | --- | --- |

@@ -31,7 +31,7 @@ runs:
       with:
         path: |
           Frameworks/GhosttyKit.xcframework
-          Sources/TerminalKit/Resources/ghostty-resources
+          apps/macos/Sources/TerminalKit/Resources/ghostty-resources
         key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ steps.pin.outputs.server }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
 
     - name: Build GhosttyKit (cache miss only)
@@ -48,7 +48,7 @@ runs:
       with:
         path: |
           Frameworks/GhosttyKit.xcframework
-          Sources/TerminalKit/Resources/ghostty-resources
+          apps/macos/Sources/TerminalKit/Resources/ghostty-resources
         key: ${{ steps.ghosttykit.outputs.cache-primary-key }}
 
     # Shared Rust core (zenterm-core), built into a static xcframework and generated Swift bindings.

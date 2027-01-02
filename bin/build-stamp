@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 XCFRAMEWORK="$ROOT/Frameworks/GhosttyKit.xcframework"
-GHOSTTY_RESOURCES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
+GHOSTTY_RESOURCES="$ROOT/apps/macos/Sources/TerminalKit/Resources/ghostty-resources"
 CORE_XCFRAMEWORK="$ROOT/Frameworks/ZenTermCoreFFI.xcframework"
 CORE_SWIFT="core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift"
 SERVER_DIR="$ROOT/Server"

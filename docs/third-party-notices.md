@@ -1,6 +1,6 @@
 # Third-party notices
 
-`Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` lists what ZenTerm ships. Re-probe the
+`apps/macos/Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` lists what ZenTerm ships. Re-probe the
 macOS app when `vendor/ghostty` or `core/Cargo.lock` changes. Re-probe Linux `zen` when its Swift toolchain,
 static Linux SDK or `core/Cargo.lock` changes. Recheck the bundled files when a resource lands. Update the
 notices before tagging.
@@ -40,7 +40,7 @@ for p in google_breakpad simdutf glslang spirv_cross ImGui "hwy::" \
 done
 ```
 
-Read the counts against the library entries in `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`. A library that goes to
+Read the counts against the library entries in `apps/macos/Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`. A library that goes to
 zero has left the build and its notice should go with it (`mpack` is the example: it sits in
 the archive but the linker drops it, so it is deliberately absent from the notices). A new
 name that appears owes a notice.
@@ -119,8 +119,8 @@ declared resource roots, because a glob over `Sources` is what lets a new one hi
 
 ```sh
 grep -n 'copy(' Package.swift   # the authority; add any root missing below
-find -L Sources/ZenTerm/Resources Sources/ZenTerm/Themes \
-        Sources/TerminalKit/Resources Sources/AgentSetup/Pages -type f \
+find -L apps/macos/Sources/ZenTerm/Resources apps/macos/Sources/ZenTerm/Themes \
+        apps/macos/Sources/TerminalKit/Resources cli/Sources/AgentSetup/Pages -type f \
     | sed -e 's|\(ghostty-resources/ghostty/[a-z-]*\)/.*|\1/…|' | sort -u
 ```
 
@@ -129,17 +129,17 @@ the themes and shell integration vanish from the output there. The `sed` collaps
 shell-integration and themes trees to one line each.
 
 Every file here owes a notice unless we authored it, and so does artwork drawn in code: the
-app icon is Lucide's `origami` in `icon/make-icon.swift` (it also ships as `Resources/origami.svg`).
+app icon is Lucide's `origami` in `apps/macos/icon/make-icon.swift` (it also ships as `Resources/origami.svg`).
 Ghostty's terminfo is ghostty's own and rides its MIT entry; `bash-preexec.sh` sits inside the
 same tree and does not.
 
-`Sources/AgentSetup/Pages/markdown` holds the Markdown renderer: markdown-it, Prism and Mermaid. It ships in the app,
+`cli/Sources/AgentSetup/Pages/markdown` holds the Markdown renderer: markdown-it, Prism and Mermaid. It ships in the app,
 beside each Linux `zen`, and in every page `zen page new` makes for a spec, where the app's notices file does not
 reach. So that folder carries its own `THIRD-PARTY-NOTICES.md`, with the same entries word for word, and a test fails
 when the two differ. Change both when one of those libraries moves.
 
 No root is known-uncovered as of this writing. The last one was
-`Sources/ZenTerm/Themes`.
+`apps/macos/Sources/ZenTerm/Themes`.
 
 Two things learned attributing those, worth carrying into the next resource that lands:
 

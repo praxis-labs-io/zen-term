@@ -348,7 +348,7 @@ The caller handles invalid input and unit conversions.
 
 The Settings font preview draws text on a terminal background inset `s4` from the top and sides. The Font group keeps the same fill as other groups. Terminal text the chrome draws takes its font from `TerminalFont`: the configured family, then the bundled JetBrains Mono, with icons from the bundled Symbols Nerd Font. Both match the copies Ghostty embeds. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
 
-Tokens live in `Sources/ZenTerm/Tokens/`, and shared components in `Sources/ZenTerm/UI/`.
+Tokens live in `apps/macos/Sources/ZenTerm/Tokens/`, and shared components in `apps/macos/Sources/ZenTerm/UI/`.
 Neither depends on a feature or on `App/`. The dev build's Component Gallery is the
 catalog: it shows every shared component and its states.
 

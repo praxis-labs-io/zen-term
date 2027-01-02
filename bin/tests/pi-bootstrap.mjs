@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 
 const root = mkdtempSync(join(tmpdir(), 'zen-pi-'));
 after(() => rmSync(root, { recursive: true, force: true }));
-const source = readFileSync(new URL('../../Sources/AgentSetup/Pi/zenterm.js', import.meta.url));
+const source = readFileSync(new URL('../../cli/Sources/AgentSetup/Pi/zenterm.js', import.meta.url));
 const { default: install } = await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const zen = join(root, 'zen');
 writeFileSync(zen, `#!/bin/sh

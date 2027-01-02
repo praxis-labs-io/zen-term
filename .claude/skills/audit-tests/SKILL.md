@@ -54,7 +54,7 @@ For every failed or retried (`attempt > 1`) run reported by the script:
 
 Read the actual code before reporting an issue:
 
-- For any new file in `Tests/IntegrationTests/`, verify its scope is justified and it stays minimal (1 to 2 smoke tests per external contract).
+- For any new file in `apps/macos/Tests/IntegrationTests/`, verify its scope is justified and it stays minimal (1 to 2 smoke tests per external contract).
 - For any added `NSWindow`, `Process()`, `waitUntil`, `ForTesting`, `RunLoop.run`, `Task.sleep`, `asyncAfter`, or missing `@Suite(.leakChecked)` in `Tests/`, read the file to verify whether it violates `AGENTS.md` or has a documented constraint (such as `HeldReturnInFieldTests`).
 - For the top 5 slowest unit suites or biggest deltas, check for recurring patterns we have trimmed before:
   - Real-time sleeps or tight `waitUntil` polling in unit tests.

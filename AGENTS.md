@@ -14,11 +14,11 @@ it is and how long it stays true:
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------- |
 | `docs/*.md`            | reference: how ZenTerm works today                       | the change that makes it wrong            |
 | `docs/config/*`        | the reference config files users open                    | the change that makes it wrong            |
-| `docs/specs/*`         | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
-| `docs/wip/*`           | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
-| `docs/product/*`       | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
-| `docs/research/*`      | dated reports that inform a decision                     | nothing: it is true on its date           |
-| `docs/agent-evals/*`   | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
+| `planning/specs/*`         | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
+| `planning/ideas/*`           | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
+| `planning/product/*`       | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
+| `planning/research/*`      | dated reports that inform a decision                     | nothing: it is true on its date           |
+| `planning/evals/*`   | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
 | `docs/release-notes/*` | one curated file per version                             | nothing: a shipped one is never edited    |
 | `docs/images/*`        | the README's screenshots                                 | the change that makes one wrong           |
 
@@ -28,7 +28,7 @@ holds, and add its row here. The website, the README and published links read `d
 repo.
 
 **A tracker, a spec page, a designs page or a page of another kind starts from `zen page new`.** The
-templates ship with the app, in `Sources/AgentSetup/Pages`, and `zen guide show` says which to
+templates ship with the app, in `cli/Sources/AgentSetup/Pages`, and `zen guide show` says which to
 pick. Each is a starting point: change the copy to what was asked for. **`page-templates/` is not a
 doc folder.** It holds the design canvas, `zen-design`, which does not ship. Its instructions are in
 `page-templates/AGENTS.md`.
@@ -61,7 +61,7 @@ live on the website, not in `docs/`.
 
 ### Specs
 
-**An epic's spec lives in `docs/specs/<epic>.md`, committed, while the epic is in flight.**
+**An epic's spec lives in `planning/specs/<epic>.md`, committed, while the epic is in flight.**
 It holds the decisions, the model, the protocol and the tickets with their done-when
 lines, and the tickets are written from it. A ticket's pull request updates the spec
 when the code departs from it. A spec describes what will be true, so never read one as what
@@ -73,8 +73,8 @@ spec for the why.
 ### Research and agent evals
 
 **A dated doc says its date and is not updated.** Later findings go in a new file. An agent
-eval is named for its day, `docs/agent-evals/YYYY-MM-DD.md`, with one heading per agent, and
-follows `docs/agent-evals/TEMPLATE.md`. `bin/agent-eval` prints the Claude scorecard. When a
+eval is named for its day, `planning/evals/YYYY-MM-DD.md`, with one heading per agent, and
+follows `planning/evals/TEMPLATE.md`. `bin/agent-eval` prints the Claude scorecard. When a
 finding changes how ZenTerm works, the reference doc changes too.
 
 ## Build / run / test
@@ -124,7 +124,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. It also runs
   `bin/check-integration-test-counts` against `bin/integration-test-counts.txt`, failing when
-  a file under `Tests/IntegrationTests/` adds a test, drops below its listed count, or is
+  a file under `apps/macos/Tests/IntegrationTests/` adds a test, drops below its listed count, or is
   unlisted while declaring tests. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
@@ -194,7 +194,7 @@ view-level test covers that.
 
 **A rule both apps need lives once, in `zenterm-core`, and each app draws its own view
 over it.** A rule decides something: an order, a name, a refusal, a state. Until Phase 2.5
-of `docs/specs/linux/plan.md` ends, the Linux app gets no rule of its own: a new one goes
+of `planning/specs/linux/plan.md` ends, the Linux app gets no rule of its own: a new one goes
 in `zenterm-core`, and a rule the Mac already has is ported from the Mac's Swift, never
 from Linux's copy.
 
@@ -204,10 +204,10 @@ module it belongs in, the Mac and Linux code it replaces, and whether it is `pen
 files that mix views and rules.
 
 `bin/check-rule-ownership` holds this, and `bin/lint` runs it on a whole-tree run. The
-pre-commit hook runs it when `linux/`, `core/` or `Sources/` files are staged, and
+pre-commit hook runs it when `apps/linux/`, `core/` or `Sources/` files are staged, and
 `.claude/hooks/refuse-rule-copy.py` refuses the same edits as Claude Code makes them. It fails:
 
-- a file under `linux/crates/zenterm-linux/src` with no UI code and no row. UI code means
+- a file under `apps/linux/crates/zenterm-linux/src` with no UI code and no row. UI code means
   code that names a GTK, GDK, Pango or Ghostty widget item outside a `use` line. A `glib`,
   `gio` or `prelude` name does not count;
 - a Linux file a `pending` row lists, or one that mixes views and rules, with more lines of
@@ -224,14 +224,14 @@ When a ticket moves a rule, it sets its row to `moved` in the same pull request.
 
 ## Architecture: the seam (load-bearing)
 
-- `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
+- `apps/macos/Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
   libghostty backend. It is the **only** target that depends on `GhosttyKit`.
-- `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
+- `apps/macos/Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
   `TabKit`, `LayoutKit`, `WorktreeKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types and a server's names) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
   target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
-- `Sources/PageKit/` is the only source target that imports `WebKit`, and `webkit_below_seam`
+- `apps/macos/Sources/PageKit/` is the only source target that imports `WebKit`, and `webkit_below_seam`
   holds it there: the chrome reaches a page through `PageSurface`.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.

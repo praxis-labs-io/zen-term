@@ -11,7 +11,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const check = join(repo, 'bin/lib/rule_ownership.py');
 const hook = join(repo, '.claude/hooks/refuse-rule-copy.py');
-const linux = 'linux/crates/zenterm-linux/src';
+const linux = 'apps/linux/crates/zenterm-linux/src';
 
 const view = `use gtk4::prelude::*;
 
@@ -39,7 +39,7 @@ const ownership = {
       rule: 'Workspace order',
       core: 'workspaces',
       state: 'pending',
-      mac: { 'Sources/ZenTerm/WorkspaceOrder.swift': ['WorkspaceOrder'] },
+      mac: { 'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift': ['WorkspaceOrder'] },
       linux: { [`${linux}/order.rs`]: ['order'] },
     },
   ],
@@ -53,7 +53,7 @@ const tree = {
   'core/crates/zenterm-core/Cargo.toml': '[package]\nname = "zenterm-core"\n\n[dependencies]\nserde = "1"\n',
   'core/crates/zenterm-core/src/lib.rs': 'pub mod naming;\n\n#[cfg(test)]\nmod tests;\n',
   'core/crates/zenterm-core/src/naming.rs': 'pub fn name() {}\n',
-  'Sources/ZenTerm/WorkspaceOrder.swift': 'struct WorkspaceOrder {\n    let names: [String]\n}\n',
+  'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift': 'struct WorkspaceOrder {\n    let names: [String]\n}\n',
   [`${linux}/main.rs`]: `mod order;\nmod socket;\nmod view;\n\nfn main() {\n    let _ = gtk4::Application::builder();\n}\n`,
   [`${linux}/view.rs`]: view,
   [`${linux}/order.rs`]: rules,
@@ -174,7 +174,7 @@ test("a moved row fails while the Mac's old type is still declared, and passes o
 
   const done = fixture();
   setOwnership(done, moved);
-  write(done, { 'Sources/ZenTerm/WorkspaceOrder.swift': 'extension WorkspaceOrder {\n    func shown() {}\n}\n' });
+  write(done, { 'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift': 'extension WorkspaceOrder {\n    func shown() {}\n}\n' });
   rmSync(join(done, `${linux}/order.rs`));
   rmSync(join(done, `${linux}/order_tests.rs`));
   write(done, { [`${linux}/main.rs`]: tree[`${linux}/main.rs`].replace('mod order;\n', '') });
@@ -197,7 +197,7 @@ test('a name that files older than the merge base also declare fails nothing, pe
   const root = fixture();
   write(root, {
     [`${linux}/socket.rs`]: 'pub fn bind() {}\n\npub fn order() {}\n',
-    'Sources/ZenTerm/Other.swift': 'func shown() {\n    let WorkspaceOrder = 1\n}\n',
+    'apps/macos/Sources/ZenTerm/Other.swift': 'func shown() {\n    let WorkspaceOrder = 1\n}\n',
   });
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'callers');
@@ -207,7 +207,7 @@ test('a name that files older than the merge base also declare fails nothing, pe
     data.rows[1].state = 'moved';
     data.rows[1].core = 'naming';
   });
-  write(root, { 'Sources/ZenTerm/WorkspaceOrder.swift': 'extension WorkspaceOrder {}\n', [`${linux}/order.rs`]: 'pub fn caller() {}\n' });
+  write(root, { 'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift': 'extension WorkspaceOrder {}\n', [`${linux}/order.rs`]: 'pub fn caller() {}\n' });
   setOwnership(root, (data) => {
     data.platform[`${linux}/order.rs`] = 'calls the core';
   });
@@ -295,7 +295,7 @@ test('a listed path that no longer exists fails, so a rename updates the row', (
 });
 
 test('a pending row whose name its file no longer declares fails', () => {
-  const root = edited('Sources/ZenTerm/WorkspaceOrder.swift', (text) => text.replace('WorkspaceOrder', 'WorkspaceSort'));
+  const root = edited('apps/macos/Sources/ZenTerm/WorkspaceOrder.swift', (text) => text.replace('WorkspaceOrder', 'WorkspaceSort'));
   assertFails(root, /ZEN-2 names WorkspaceOrder in Sources\/ZenTerm\/WorkspaceOrder\.swift, which no longer declares it/);
 });
 

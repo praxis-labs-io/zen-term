@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 OWNERSHIP = "core/ownership.json"
-LINUX_SOURCES = "linux/crates/zenterm-linux/src"
+LINUX_SOURCES = "apps/linux/crates/zenterm-linux/src"
 MAC_SOURCES = "Sources"
 CORE_SOURCES = "core/crates/zenterm-core/src"
 CORE_LIB = CORE_SOURCES + "/lib.rs"

@@ -26,7 +26,7 @@ pub struct ThemeFile {
 pub const ZEN_INK_NAME: &str = "zen-ink";
 pub const ZEN_PAPER_NAME: &str = "zen-paper";
 
-/// A copy of `Sources/ZenTerm/Themes/zen-ink.ghostty`, kept in step by `embedded_themes_match_the_app_bundle`.
+/// A copy of `apps/macos/Sources/ZenTerm/Themes/zen-ink.ghostty`, kept in step by `embedded_themes_match_the_app_bundle`.
 pub const ZEN_INK_SOURCE: &str = "palette = 0=#161b26
 palette = 1=#f2707a
 palette = 2=#6ee6b8
@@ -53,7 +53,7 @@ accent-color = green
 nvim-colorscheme = zen-ink
 ";
 
-/// A copy of `Sources/ZenTerm/Themes/zen-paper.ghostty`, kept in step by the same test.
+/// A copy of `apps/macos/Sources/ZenTerm/Themes/zen-paper.ghostty`, kept in step by the same test.
 pub const ZEN_PAPER_SOURCE: &str = "palette = 0=#e7e6e2
 palette = 1=#b5344a
 palette = 2=#0a7355

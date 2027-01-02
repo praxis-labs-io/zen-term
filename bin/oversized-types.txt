@@ -2,9 +2,9 @@
 # merge base with origin/main, and fails when a listed type has dropped to 600 lines or fewer: delete its line then.
 # One line per type: the path of its main file. Every file with an `extension TypeName` counts too.
 threshold 600
-Sources/ZenTerm/App/WindowController.swift
-Sources/ZenTerm/App/WindowAttentionCoordinator.swift
-Sources/ZenTerm/App/WindowFormsCoordinator.swift
-Sources/ZenTerm/Features/TerminalModes/ScrollModeController.swift
-Sources/TerminalKit/GhosttySurface.swift
-Sources/TerminalKit/GhosttyHostView.swift
+apps/macos/Sources/ZenTerm/App/WindowController.swift
+apps/macos/Sources/ZenTerm/App/WindowAttentionCoordinator.swift
+apps/macos/Sources/ZenTerm/App/WindowFormsCoordinator.swift
+apps/macos/Sources/ZenTerm/Features/TerminalModes/ScrollModeController.swift
+apps/macos/Sources/TerminalKit/GhosttySurface.swift
+apps/macos/Sources/TerminalKit/GhosttyHostView.swift

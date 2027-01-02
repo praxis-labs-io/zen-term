@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Fails when Tests/IntegrationTests/ adds a test, drops below its listed count, or has an unlisted test file. bin/lint runs it.
+# Fails when apps/macos/Tests/IntegrationTests/ adds a test, drops below its listed count, or has an unlisted test file. bin/lint runs it.
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 LIST = ROOT / "bin/integration-test-counts.txt"
-TESTS_DIR = ROOT / "Tests/IntegrationTests"
+TESTS_DIR = ROOT / "apps/macos/Tests/IntegrationTests"
 
 CLASS_DECL_RE = re.compile(
     r"\b(?:(?:public|internal|private|fileprivate|open|final|indirect|nonisolated)\s+)*"

@@ -212,7 +212,7 @@ def audit_git(repo, since, head):
         missing = find_unleaked_suites(text) if rel.endswith(".swift") else []
         flag = f" [MISSING .leakChecked: {', '.join(missing)}]" if missing else ""
         print(f"  + {rel} ({len(text.splitlines())}L, ~{tests} tests, xctest={is_xctest}){flag}")
-        if rel.endswith(".swift") and not rel.startswith("Tests/IntegrationTests/"):
+        if rel.endswith(".swift") and not rel.startswith("apps/macos/Tests/IntegrationTests/"):
             new_suite_names.add(os.path.splitext(os.path.basename(rel))[0])
 
     modified_missing = []
@@ -242,7 +242,7 @@ def audit_git(repo, since, head):
         elif line.startswith("+") and not line.startswith("+++"):
             body = line[1:]
             is_source = cur_file.startswith("Sources/")
-            is_integration = cur_file.startswith("Tests/IntegrationTests/")
+            is_integration = cur_file.startswith("apps/macos/Tests/IntegrationTests/")
             for name, pat in BOUNDARY_PATTERNS:
                 if is_source and name != "ForTesting":
                     continue

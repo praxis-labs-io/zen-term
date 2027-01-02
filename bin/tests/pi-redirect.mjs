@@ -14,7 +14,7 @@ process.env.PATH = cwd + ':' + process.env.PATH;
 const { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager, ModelRuntime } =
   await import(join(root, 'dist/index.js'));
 const { fauxProvider, fauxAssistantMessage, fauxToolCall } = await import(join(root, '../pi-ai/dist/providers/faux.js'));
-const source = await readFile(new URL('../../Sources/AgentSetup/Pi/zenterm.js', import.meta.url));
+const source = await readFile(new URL('../../cli/Sources/AgentSetup/Pi/zenterm.js', import.meta.url));
 const { default: install } = await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 test('Pi runs the shipped watcher, completes a second request, then resumes on a redirect', { timeout: 15000 }, async t => {

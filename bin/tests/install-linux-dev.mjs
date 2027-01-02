@@ -14,10 +14,10 @@ const standInApp = '#!/bin/sh\nprintf "%s\\n" "$@"\n';
 function checkout() {
   const dir = join(root, 'checkout');
   const files = {
-    'linux/target/dev-install/release/zenterm-linux': standInApp,
-    'linux/target/dev-install/debug/zenterm-linux': '#!/bin/sh\necho debug\n',
+    'apps/linux/target/dev-install/release/zenterm-linux': standInApp,
+    'apps/linux/target/dev-install/debug/zenterm-linux': '#!/bin/sh\necho debug\n',
     '.build/linux-ghostty/ghostty-prefix/lib/ghostty-internal.so': 'stand-in library\n',
-    'Sources/ZenTerm/Resources/Showcase/app-icon.png': 'stand-in icon\n',
+    'apps/macos/Sources/ZenTerm/Resources/Showcase/app-icon.png': 'stand-in icon\n',
   };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -116,7 +116,7 @@ test('a reinstall replaces the destination and leaves the rest of the bin folder
 });
 
 test('a missing build artifact fails and names it', () => {
-  rmSync(join(dir, 'linux/target/dev-install/debug'), { recursive: true });
+  rmSync(join(dir, 'apps/linux/target/dev-install/debug'), { recursive: true });
   const failed = install('--debug');
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /missing .*debug\/zenterm-linux/);

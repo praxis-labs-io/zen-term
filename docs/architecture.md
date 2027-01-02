@@ -5,7 +5,7 @@ history, rejected designs, measurements or copy reasoning. Shortcuts live in `do
 
 ## The seam (load-bearing)
 
-`TerminalSurface` (`Sources/TerminalKit/TerminalSurface.swift`) is the
+`TerminalSurface` (`apps/macos/Sources/TerminalKit/TerminalSurface.swift`) is the
 contract. A surface vends an `NSView`, a title, a cwd, a busy flag, its foreground program,
 whether it has started, and the background its program last reported. It takes `start`, `focus`,
 `terminate`, `paste`, `submit`, `copySelection`, `applyAppearance`, `setFontSize` and
@@ -115,14 +115,14 @@ installs the executable beside `zenterm-server` on Linux.
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
 ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the
 `ghostty_below_seam` lint rule does. `ghostty_names_above_seam` keeps libghostty's `GHOSTTY_`
-variables and `ghostty_` calls out of `Sources/ZenTerm`. `webkit_below_seam` keeps `WebKit`
+variables and `ghostty_` calls out of `apps/macos/Sources/ZenTerm`. `webkit_below_seam` keeps `WebKit`
 imports in `PageKit` the same way.
 `GhosttySurface` is internal, so `TerminalSurfaceFactory.make()` is the one place the chrome asks for a terminal, and `SeamTests` proves the protocol is implementable with
 no backend (`SpySurface`).
 
 **GhosttyKit and its resources are gitignored and built per machine**
 (`bin/build-ghosttykit`). A fresh worktree needs `Frameworks/GhosttyKit.xcframework`
-and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
+and `apps/macos/Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
 the zen-server pin, the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
@@ -1024,13 +1024,13 @@ connected and no keyboard focus or open row menu in the sidebar.
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
-- **What an agent knows about zen lives in the `zen` binary.** `ZenGuide` reads `Sources/AgentSetup/Shared`: one
+- **What an agent knows about zen lives in the `zen` binary.** `ZenGuide` reads `cli/Sources/AgentSetup/Shared`: one
   short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
   What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
   `/zen-start` is a second skill for Claude and Antigravity and a command in Pi's extension. Each one only sends the
   agent to `zen guide start`, which holds the lesson.
-- **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
+- **Page templates ship in the same bundle.** `cli/Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
   (`tracker`, `spec`, `designs`, `phone`, `blank`), the `kit` they share and the Markdown renderer. `zen page new`
   copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown.
   A name puts the folder among the workspace's [kept pages](#kept-pages), and a path puts it there. It

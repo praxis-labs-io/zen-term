@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://zenterm.io"><img src="Sources/ZenTerm/Resources/Showcase/app-icon.png" width="96" height="96" alt="The ZenTerm icon"></a>
+<a href="https://zenterm.io"><img src="apps/macos/Sources/ZenTerm/Resources/Showcase/app-icon.png" width="96" height="96" alt="The ZenTerm icon"></a>
 
 # ZenTerm
 
@@ -220,6 +220,6 @@ vulnerability through the repo's Security tab. [`SECURITY.md`](SECURITY.md) says
 
 MIT. See [LICENSE](LICENSE). The terminal emulation is [Ghostty](https://ghostty.org)'s own, from
 libghostty. Third-party notices ship inside the app and live in
-[`THIRD-PARTY-NOTICES.md`](Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md).
+[`THIRD-PARTY-NOTICES.md`](apps/macos/Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md).
 
 Part of the [Zen family](https://github.com/praxis-labs-io) from Praxis Labs.

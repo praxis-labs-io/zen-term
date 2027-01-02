@@ -1,4 +1,4 @@
 [
-{"file":"Sources/WorktreeKit/GitCommand.swift","text":"            nonisolated(unsafe) static var secondsOverrideForTesting: TimeInterval?","character":13},
-{"file":"Sources/WorktreeKit/WorktreeServerSessions.swift","text":"        nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?","character":9}
+{"file":"cli/Sources/WorktreeKit/GitCommand.swift","text":"            nonisolated(unsafe) static var secondsOverrideForTesting: TimeInterval?","character":13},
+{"file":"cli/Sources/WorktreeKit/WorktreeServerSessions.swift","text":"        nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?","character":9}
 ]

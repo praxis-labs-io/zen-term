@@ -28,7 +28,7 @@ STRING_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//.*')
 # Only types: a free function's name such as decode would also ban the chrome's own members of that name.
 def public_type_names(root):
     names = set()
-    for path in glob.glob(f"{root}/Sources/ServerKit/**/*.swift", recursive=True):
+    for path in glob.glob(f"{root}/cli/Sources/ServerKit/**/*.swift", recursive=True):
         depth = 0
         with open(path) as source:
             for line in source:
@@ -44,7 +44,7 @@ def main(root, out):
     regex = r"\b(" + "|".join(denied) + r")\b" if denied else "(?!)"
     rule = {
         "name": "ServerKit name in the chrome",
-        "included": r"Sources/ZenTerm/.*\.swift",
+        "included": r"apps/macos/Sources/ZenTerm/.*\.swift",
         "regex": regex,
         "match_kinds": ["identifier", "typeidentifier"],
         "message": "The chrome takes from ServerKit only the pane launch types and a server's names, "

@@ -3,7 +3,7 @@
 # and Tests, as they stand in the working tree.
 set -euo pipefail
 
-if [[ -n $(git diff --cached --name-only --diff-filter=ACMRD -- 'linux/*' 'core/*' 'Sources/*') ]]; then
+if [[ -n $(git diff --cached --name-only --diff-filter=ACMRD -- 'apps/linux/*' 'core/*' 'Sources/*') ]]; then
     bin/check-rule-ownership
 fi
 

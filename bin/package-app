@@ -49,13 +49,13 @@ case "$VARIANT" in
     dev)
         BUNDLE_NAME="ZenTerm Dev"
         BUNDLE_ID="com.drucial.ZenTerm.dev"
-        ICON_SRC="icon/AppIcon-Dev.icns"
+        ICON_SRC="apps/macos/icon/AppIcon-Dev.icns"
         APP_BASENAME="ZenTerm Dev.app"
         ;;
     release)
         BUNDLE_NAME="ZenTerm"
         BUNDLE_ID="com.drucial.ZenTerm"
-        ICON_SRC="icon/AppIcon.icns"
+        ICON_SRC="apps/macos/icon/AppIcon.icns"
         APP_BASENAME="ZenTerm.app"
         ;;
     *) echo "✗ unknown variant: $VARIANT (want dev|release)" >&2; exit 1 ;;
@@ -182,7 +182,7 @@ cp "$ICON_SRC" "$STAGE/Contents/Resources/AppIcon.icns"
 # inside ZenTerm_ZenTerm.bundle and the app menu opens it from there. This second copy sits at
 # the top of Contents/Resources so the license file is plainly visible to anyone inspecting the
 # app, which is the form several of these licenses (FTL, BSD-2, libpng, OFL, ISC) ask for.
-NOTICES="Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md"
+NOTICES="apps/macos/Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md"
 [[ -f "$NOTICES" ]] || {
     echo "✗ $NOTICES is missing" >&2
     echo "  it is a license obligation, not an optional file" >&2

@@ -55,6 +55,7 @@ let package = Package(
                 "ServerKit",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Sources/TerminalKit",
             resources: [
                 .copy("Resources/ghostty-resources"),
             ],
@@ -83,11 +84,13 @@ let package = Package(
                 "ControlProtocol",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Sources/PageKit",
             swiftSettings: warningsAsErrors,
             linkerSettings: [.linkedFramework("WebKit")]
         ),
         .target(
             name: "AppLog",
+            path: "cli/Sources/AppLog",
             swiftSettings: swift6
         ),
         .target(
@@ -97,6 +100,7 @@ let package = Package(
                 "PageKit",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Sources/PaneKit",
             swiftSettings: swift6
         ),
         .target(
@@ -107,6 +111,7 @@ let package = Package(
                 "Digests",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "cli/Sources/ServerKit",
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -114,6 +119,7 @@ let package = Package(
             dependencies: [
                 .product(name: "ZenTermCore", package: "ZenTermCore")
             ],
+            path: "apps/macos/Sources/TabKit",
             swiftSettings: swift6
         ),
         .target(
@@ -123,6 +129,7 @@ let package = Package(
                 "ControlProtocol",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "cli/Sources/LayoutKit",
             swiftSettings: swift6
         ),
         .target(
@@ -133,6 +140,7 @@ let package = Package(
                 "ServerKit",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "cli/Sources/WorktreeKit",
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -140,15 +148,18 @@ let package = Package(
             dependencies: [
                 .product(name: "ZenTermCore", package: "ZenTermCore")
             ],
+            path: "cli/Sources/ControlProtocol",
             swiftSettings: swift6
         ),
         .target(
             name: "Digests",
+            path: "cli/Sources/Digests",
             swiftSettings: swift6
         ),
         .target(
             name: "AgentSetup",
             dependencies: ["Digests"],
+            path: "cli/Sources/AgentSetup",
             resources: [.copy("Shared"), .copy("Claude"), .copy("Pi"), .copy("Agy"), .copy("Pages")],
             swiftSettings: swift6
         ),
@@ -161,6 +172,7 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Sources/ZenTerm",
             resources: [
                 .copy("Resources"),
                 .copy("Themes"),
@@ -170,6 +182,7 @@ let package = Package(
         .executableTarget(
             name: "ZenTermMain",
             dependencies: ["ZenTerm"],
+            path: "apps/macos/Sources/ZenTermMain",
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
@@ -182,11 +195,12 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "cli/Sources/zen",
             swiftSettings: warningsAsErrors
         ),
         .target(
             name: "TestProcessDefaults",
-            path: "Tests/TestProcessDefaults",
+            path: "cli/Tests/TestProcessDefaults",
             publicHeadersPath: "."
         ),
         .target(
@@ -195,7 +209,7 @@ let package = Package(
                 "TerminalKit", "ServerKit", "TestProcessDefaults", "WorktreeKit",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
-            path: "Tests/ZenTermTestSupport",
+            path: "apps/macos/Tests/ZenTermTestSupport",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -204,17 +218,19 @@ let package = Package(
                 "TerminalKit", "ServerKit", "ZenTermTestSupport",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Tests/TerminalKitTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "PaneKitTests",
             dependencies: ["PaneKit", "PageKit", "TerminalKit", "TestProcessDefaults", "ZenTermTestSupport"],
+            path: "apps/macos/Tests/PaneKitTests",
             swiftSettings: warningsAsErrors
         ),
         .target(
             name: "ServerTestSupport",
             dependencies: ["ServerKit", "TerminalKit"],
-            path: "Tests/ServerTestSupport",
+            path: "apps/macos/Tests/ServerTestSupport",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -223,6 +239,7 @@ let package = Package(
                 "ServerKit", "TerminalKit", "ZenTermTestSupport",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Tests/ServerKitTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -231,21 +248,25 @@ let package = Package(
                 "PageKit", "ZenTermTestSupport",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Tests/PageKitTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "TabKitTests",
             dependencies: ["TabKit", "TestProcessDefaults"],
+            path: "apps/macos/Tests/TabKitTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ControlProtocolTests",
             dependencies: ["ControlProtocol", "TestProcessDefaults", "ZenTermTestSupport"],
+            path: "cli/Tests/ControlProtocolTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "AgentSetupTests",
             dependencies: ["AgentSetup", "TestProcessDefaults"],
+            path: "cli/Tests/AgentSetupTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -254,22 +275,25 @@ let package = Package(
                 "zen", "ControlProtocol", "LayoutKit", "ServerKit", "TestProcessDefaults",
                 "WorktreeKit", "ZenTermTestSupport",
             ],
+            path: "cli/Tests/zenTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "DigestsTests",
             dependencies: ["Digests", "TestProcessDefaults"],
+            path: "cli/Tests/DigestsTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "AppLogTests",
             dependencies: ["AppLog", "TestProcessDefaults"],
+            path: "cli/Tests/AppLogTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ZenTermAppTestSupport",
             dependencies: ["ZenTerm", "ZenTermTestSupport"],
-            path: "Tests/ZenTermAppTestSupport",
+            path: "apps/macos/Tests/ZenTermAppTestSupport",
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(
@@ -280,6 +304,7 @@ let package = Package(
                 "ZenTermTestSupport",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Tests/IntegrationTests",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -288,6 +313,7 @@ let package = Package(
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
                 "ZenTermTestSupport",
             ],
+            path: "cli/Tests/ZenTermCoreTests",
             swiftSettings: swift6
         ),
         .testTarget(
@@ -297,6 +323,7 @@ let package = Package(
                 "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
+            path: "apps/macos/Tests/ZenTermTests",
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),
     ]

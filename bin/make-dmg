@@ -11,8 +11,8 @@
 # window can be iterated visually (open the DMG and look) without the release path.
 #
 # Styling drives Finder over AppleScript, so this needs a real GUI login session (it
-# runs locally, never headless CI). Background art: icon/dmg-background.tiff, regenerated
-# by icon/make-dmg-background.sh.
+# runs locally, never headless CI). Background art: apps/macos/icon/dmg-background.tiff, regenerated
+# by apps/macos/icon/make-dmg-background.sh.
 #
 # Verifying: open the built DMG with hidden files SHOWN (⌘⇧.). Checking with them hidden
 # cannot reveal what is actually on the volume, which is how a stray .fseventsd shipped in
@@ -43,8 +43,8 @@ done
 [[ -n "$APP" && -d "$APP" ]] || { echo "✗ --app must point at a .app bundle" >&2; exit 1; }
 [[ -n "$VERSION" ]] || { echo "✗ --version is required" >&2; exit 1; }
 [[ -n "$DEST" ]] || { echo "✗ --dest is required" >&2; exit 1; }
-BG="$REPO_ROOT/icon/dmg-background.tiff"
-[[ -f "$BG" ]] || { echo "✗ missing $BG (regenerate with icon/make-dmg-background.sh)" >&2; exit 1; }
+BG="$REPO_ROOT/apps/macos/icon/dmg-background.tiff"
+[[ -f "$BG" ]] || { echo "✗ missing $BG (regenerate with apps/macos/icon/make-dmg-background.sh)" >&2; exit 1; }
 
 APP_NAME="$(basename "$APP")"  # "ZenTerm.app" for release, "ZenTerm Dev.app" for a dev test
 # bin/release mirrors this filename as its own $DMG to sign/notarize/upload; keep them in step.
