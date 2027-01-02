@@ -469,7 +469,7 @@ fn every_shipped_command_runs_in_the_chrome() {
     use zenterm_core::commands::{LinuxParity, PaletteOnlyCommand, RegistryCommand as R};
     for &cmd in R::ALL {
         let action = match cmd {
-            R::PaletteOnly(PaletteOnlyCommand::OpenPage) => continue,
+            R::PaletteOnly(PaletteOnlyCommand::OpenPage) => Action::Command(C::NewPageTab),
             R::SelectTab => Action::SelectTab(1),
             R::SelectWorkspace => Action::SelectWorkspace(1),
             R::SelectMachine => Action::SelectMachine(1),

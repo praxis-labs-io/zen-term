@@ -63,11 +63,14 @@ fn find_page(ui: &Rc<Window>, query: String) {
     };
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
-        let look = typed.clone();
-        let found = gio::spawn_blocking(move || named_page(&look, Some(&folder))).await;
+        let (look, start) = (typed.clone(), folder.clone());
+        let found = gio::spawn_blocking(move || named_page(&look, Some(&start))).await;
         let (Ok(Some(address)), Some(ui)) = (found, weak.upgrade()) else {
             return;
         };
+        if pages::typing_folder(&ui.shell.borrow()) != Some(folder) {
+            return;
+        }
         let leads = ui
             .palette
             .session
