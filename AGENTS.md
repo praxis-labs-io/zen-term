@@ -1,6 +1,6 @@
 # ZenTerm
 
-A terminal for people who run coding agents. This repo holds the Mac app, the Linux app, the iPhone app and the code they share.
+A terminal for people who run coding agents. This repo holds the Mac app, the Linux app, the iPhone app and the code they share. Read [the roadmap](ROADMAP.md) too. It says where each part stands, what to assume and what is on hold.
 
 ## The parts
 
@@ -59,7 +59,7 @@ Look in `core/` before you write a rule. It may be there.
 
 | Folder | Holds |
 | --- | --- |
-| the root | `README.md`, `SECURITY.md` and this file |
+| the root | `README.md`, `ROADMAP.md`, `SECURITY.md` and this file |
 | `docs/` | what people who build against ZenTerm read. Guides for users are on the website |
 | `docs/config/` | the reference config files. The website and the tests read them here |
 | `docs/release-notes/` | one file per version. Never edit a shipped one |
