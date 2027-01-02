@@ -14,6 +14,7 @@ import enum ZenTermCore.CommandId
 import struct ZenTermCore.GeneralConfig
 import enum ZenTermCore.KeyAction
 import struct ZenTermCore.KeyChord
+import struct ZenTermCore.WorkspaceOrder
 
 @MainActor
 final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {
@@ -1216,11 +1217,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func closeWorkspace(_ workspace: WorkspaceController, by closer: TerminalCloser) {
         Log.info("workspace closed", category: .workspace)
-        let current = order
-        guard current.navigableWorkspaces.contains(workspace.id) else { return }
-        let landing =
-            workspace === activeWorkspace
-            ? workspacesCoordinator.landing(afterClosing: workspace.id, in: current) : nil
+        guard order.navigableWorkspaces.contains(workspace.id) else { return }
+        let landing = workspace === activeWorkspace ? workspacesCoordinator.landing(afterClosing: workspace.id) : nil
         let transition = landing.map(workspacesCoordinator.slide(to:)) ?? .instant
         workspaces.removeAll { $0 === workspace }
         workspace.recipeReadEnded()
@@ -1332,7 +1330,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // In the sidebar's order, so the picker's Open section reads the way the rows beside it do.
     func runningWorkspaces() -> [RunningWorkspace] {
-        RunningWorkspace.listed(in: order, of: workspaces, window: windowID)
+        RunningWorkspace.listed(in: order, of: workspaces, machines: listMachines?() ?? [], window: windowID)
     }
 
     func listing() -> ViewResult.Window { controlCoordinator.listing() }

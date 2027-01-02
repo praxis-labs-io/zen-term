@@ -71,7 +71,7 @@ impl Shell {
         }
     }
 
-    /// All, then a tile for each machine in `machine_order`, with or without workspaces.
+    /// All, then a tile for each machine in order, with or without workspaces.
     pub fn tiles(&self) -> Vec<Tile> {
         let all = Tile {
             filter: MachineFilter::All,
@@ -97,15 +97,6 @@ impl Shell {
             }
         });
         std::iter::once(all).chain(sections).collect()
-    }
-
-    /// The workspaces the machine filter lists, as indexes into `spaces`.
-    pub fn visible(&self) -> Vec<usize> {
-        let spaces = self.spaces.iter().enumerate();
-        spaces
-            .filter(|(_, space)| self.filter.shows(space))
-            .map(|(index, _)| index)
-            .collect()
     }
 
     /// Picks the `n`th tile, and moves the selection to that machine's first workspace when it left the list.

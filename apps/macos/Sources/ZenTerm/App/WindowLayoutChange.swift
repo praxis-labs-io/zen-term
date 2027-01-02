@@ -4,6 +4,8 @@ import ServerKit
 import TabKit
 import TerminalKit
 
+import struct ZenTermCore.WorkspaceOrder
+
 // One window's part of an incoming layout: `release`, then `place`, then `close`, each run on every window in turn.
 @MainActor
 final class WindowLayoutChange {

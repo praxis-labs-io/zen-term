@@ -22,4 +22,9 @@ enum MachineNames {
     }
 
     static func name(_ id: String) -> String { byID[id] ?? id }
+
+    // The name in `machines`, which can be newer than the last one remembered here.
+    static func name(_ id: String, listed machines: [TerminalKit.Machine]) -> String {
+        machines.first { $0.id == id }?.name ?? name(id)
+    }
 }

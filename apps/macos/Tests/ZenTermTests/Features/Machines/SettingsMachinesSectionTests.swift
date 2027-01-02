@@ -101,7 +101,7 @@ struct SettingsMachinesSectionTests {
     }
 
     @Test func movingARow_reordersTheMachines_andNeverPassesThisMac() throws {
-        let order = MachineOrder(defaults: try TemporaryDefaults.make())
+        let order = SavedMachineOrder(defaults: try TemporaryDefaults.make())
         let section = SettingsMachinesSection(cards: cards(), order: order) { order.arranged([air, box]) }
         let detail = section.makeDetailView()
 

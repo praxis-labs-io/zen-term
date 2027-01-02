@@ -1,6 +1,8 @@
 import AppKit
 import TabKit
 
+import struct ZenTermCore.WorkspaceOrder
+
 // Runs one window's drags of a pane, a tab and a workspace over its tab bar and its nav, and performs their drops
 // through the moves the commands use.
 @MainActor
@@ -174,7 +176,7 @@ final class NavDrags {
                 chips: owner.tabBar.chipFrames(in: view).map { NavDropPlan.Chip(id: $0.id, frame: $0.frame) }),
             sidebar: owner.sidebar.isShown ? PaneGeometry.flipped(owner.sidebar.view, in: view) : .zero,
             nav: owner.sidebar.isShown ? owner.sidebar.view.rowArea(in: view) : .zero, rows: rows(in: view),
-            peers: WorkspaceOrder.peers(of: row, in: owner.workspaces).map { $0.map(\.id) },
+            peers: WorkspaceOrder.peers(of: row, in: owner.workspaces),
             arrival: { [weak self] in self?.arrival(of: dragged, in: $0) ?? .isHere })
     }
 

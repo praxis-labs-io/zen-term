@@ -85,11 +85,11 @@ impl Shell {
                 OfflineAction::Move
             }
             C::MoveTabLeft | C::MoveTabRight => OfflineAction::Move,
+            C::MoveWorkspaceUp | C::MoveWorkspaceDown => OfflineAction::Move,
             C::NewTab => OfflineAction::OpenTab,
-            C::CloseTab | C::CloseWorkspace => OfflineAction::Close,
             C::ClosePane if tool || minimizes => return None,
             C::ClosePane if scratch => OfflineAction::CloseFloat,
-            C::ClosePane => OfflineAction::Close,
+            C::ClosePane | C::CloseTab | C::CloseWorkspace => OfflineAction::Close,
             C::RenameTab | C::RenameWorkspace => OfflineAction::Rename,
             C::ToggleBottomDrawer if empty(Slot::Bottom) => OfflineAction::OpenDrawer,
             C::ToggleRightDrawer if empty(Slot::Right) => OfflineAction::OpenDrawer,

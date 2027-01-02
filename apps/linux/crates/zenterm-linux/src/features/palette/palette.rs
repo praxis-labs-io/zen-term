@@ -197,6 +197,8 @@ pub(crate) const CATALOG: &[(R, &str, Category)] = {
         (P(C::NextMachine), "Next Machine", Workspaces),
         (R::SelectMachine, "Select Machine", Workspaces),
         (R::SelectWorkspace, "Select Workspace", Workspaces),
+        (P(C::MoveWorkspaceUp), "Move Workspace Up", Workspaces),
+        (P(C::MoveWorkspaceDown), "Move Workspace Down", Workspaces),
         (P(C::RenameWorkspace), "Rename Workspace", Workspaces),
         (P(C::NextWaitingAgent), "Jump to Waiting Agent", Workspaces),
         (P(C::ToggleAgentPicker), "Open Agent Picker", Workspaces),
@@ -421,25 +423,22 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
 /// Every workspace on every machine, in the sidebar's order, under its machine, with the current one marked.
 pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
     let peers = shell.spaces.iter().any(|space| space.machine.is_some());
-    shell
-        .spaces
-        .iter()
-        .enumerate()
-        .map(|(index, space)| {
-            let key = space.workspace.key.to_string();
-            let mut item = Item::new(names.workspace(space), Target::Workspace(key));
-            let machine = space.machine.as_ref().map(|m| m.name.clone());
-            item.section = if peers {
-                default_title(machine.as_deref()).into()
-            } else {
-                WORKSPACES.into()
-            };
-            item.current = index == shell.selected;
-            item.icon = Some(Category::Workspaces.icon());
-            item.also = machine.into_iter().collect();
-            item
-        })
-        .collect()
+    let row = |index: usize| {
+        let space = &shell.spaces[index];
+        let key = space.workspace.key.to_string();
+        let mut item = Item::new(names.workspace(space), Target::Workspace(key));
+        let machine = space.machine.as_ref().map(|m| m.name.clone());
+        item.section = if peers {
+            default_title(machine.as_deref()).into()
+        } else {
+            WORKSPACES.into()
+        };
+        item.current = index == shell.selected;
+        item.icon = Some(Category::Workspaces.icon());
+        item.also = machine.into_iter().collect();
+        item
+    };
+    shell.in_order().into_iter().map(row).collect()
 }
 
 fn waiting(state: AgentState) -> bool {
@@ -452,10 +451,11 @@ pub fn agents(shell: &Shell, names: &Names, brand: impl Fn(i64, &str) -> Brand) 
     let attention = names.attention;
     let on_screen = shell.page().focus;
     let named = shell.sections().len() > 1;
-    let mut families = sidebar::agent_families(shell, names, 0..shell.spaces.len(), named);
+    let order = shell.in_order();
+    let mut families = sidebar::agent_families(shell, names, order.clone(), named);
     families.sort_by_key(|rows| {
         let urgent = rows.iter().map(|row| sidebar::rank(row.state)).min();
-        (rows[0].space, urgent)
+        (order.iter().position(|&i| i == rows[0].space), urgent)
     });
     let mut items = vec![];
     for family in families {
