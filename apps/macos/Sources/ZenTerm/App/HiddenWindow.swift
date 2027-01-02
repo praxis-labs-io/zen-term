@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 // Why macOS draws nothing of a window, so no page in it animates.
 enum HiddenWindow: Equatable {
@@ -19,7 +20,7 @@ enum HiddenWindow: Equatable {
 
     init?(_ window: NSWindow) {
         self.init(
-            isVisible: window.occlusionState.contains(.visible), isLocked: PaneSnapshot.isScreenLocked(),
+            isVisible: window.occlusionState.contains(.visible), isLocked: ScreenWatch.isScreenLocked(),
             isAppHidden: NSApp.isHidden, isMinimized: window.isMiniaturized, isOnActiveSpace: window.isOnActiveSpace)
     }
 

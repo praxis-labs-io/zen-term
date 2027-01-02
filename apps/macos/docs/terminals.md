@@ -36,8 +36,10 @@ ZenTerm unbinds most of them. `GhosttyUnboundChords.kept` lists what stays, whic
 
 ## Two screens on one terminal
 
-A terminal has one size. The server gives it to the viewer typed into last, else the one that showed it last. Resizing or focusing never takes it, and a pane nobody can see never sets it.
+A terminal has one size. The server gives it to the viewer typed into last, else the one that showed it last. Resizing or focusing never takes it.
 
+- **A pane nobody can see never sets it.** `SurfaceVisibility` decides: its tab is behind, its window is minimized, the app is hidden, or the Mac's screen is asleep or locked.
+- **A terminal nobody has shown yet runs at 200x120.** A pane split off while the Mac is locked stays at that size until it is unlocked, like one in a tab behind.
 - **A pane draws its terminal's size, not its own,** while another viewer has it. `GhosttyHostView.drawnGrid` holds output until Ghostty takes the new size.
 - **An attach at the wrong size splits long lines for good,** because the server paints hard line breaks. So an attach waits for the first laid-out size.
 

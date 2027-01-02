@@ -170,7 +170,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     }
 
     private func directSurface(_ script: String, in surfaceHost: SurfaceHostSuite? = nil) -> GhosttySurface {
-        let surface = surfaceHost?.mount(GhosttySurface()) ?? mountedSurface(delegate: nil)
+        let surface = surfaceHost?.mount(GhosttySurface(screen: .alwaysOn)) ?? mountedSurface(delegate: nil)
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch))
         return surface
     }
