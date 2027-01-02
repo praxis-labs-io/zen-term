@@ -787,7 +787,7 @@ mod tests {
                 "{state} commands only go down. apps/linux/docs/pending-commands.md says what a new one needs. When one ships, lower the limit here and the count there."
             );
         };
-        holds("pending", 36, |parity| {
+        holds("pending", 34, |parity| {
             matches!(parity, LinuxParity::Pending(_))
         });
         holds("undecided", 0, |parity| {
