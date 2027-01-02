@@ -187,7 +187,7 @@ These ship in the docs pull request, so the docs pass them on the first day.
 | Check | Fails when |
 | --- | --- |
 | Size | An `AGENTS.md` passes its limit: 1,000 words at the root, 600 for a part's guide, *proposed*. Specs, ideas and reference docs have no limit |
-| Names | A guide or reference doc names a file that doesn't exist. Specs, ideas, release notes and evals are exempt, since they name future or past files |
+| Names | A guide or reference doc names a file that doesn't exist. Specs, ideas, release notes, evals and research are exempt, since they name future or past files |
 | Index | A doc isn't linked from the guide that owns it. The folder table in root `AGENTS.md` covers release notes and the folders in `planning/` |
 | Place | A doc sits outside the folders listed in root `AGENTS.md`. License notices, page recipes, test fixtures and agent skills are exempt |
 | Ideas | A file in `planning/ideas/` has no status, date or reason it stopped |

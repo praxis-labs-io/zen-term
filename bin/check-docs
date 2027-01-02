@@ -17,8 +17,8 @@ ROOT_DOCS = {GUIDE, "README.md", "ROADMAP.md", "SECURITY.md"}
 # License notices, page recipes, test fixtures, and what an agent or GitHub reads rather than a person.
 NOT_DOCS = re.compile(r"^\.|NOTICE|/RECIPE\.md$|fixtures/|^cli/Sources/AgentSetup/")
 IDEAS = "planning/ideas"
-NAMES_OTHER_TIMES = ("planning/specs", IDEAS, "planning/evals", "docs/release-notes")
-LISTED_BY_FOLDER = NAMES_OTHER_TIMES + ("planning/product", "planning/research")
+NAMES_OTHER_TIMES = ("planning/specs", IDEAS, "planning/evals", "planning/research", "docs/release-notes")
+LISTED_BY_FOLDER = NAMES_OTHER_TIMES + ("planning/product",)
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 URL = re.compile(r"\w+://\S+")
@@ -43,11 +43,12 @@ def relative_links(path, text):
 
 
 def ignored(paths):
-    """Returns those of paths that git ignores, which a build makes."""
+    """Returns those of paths that git ignores, which a build makes. A folder that is not built yet counts."""
     found = subprocess.run(
-        ["git", "-C", ROOT, "check-ignore", "--stdin"], input="\n".join(paths), capture_output=True, text=True,
+        ["git", "-C", ROOT, "check-ignore", "--stdin"],
+        input="".join("{0}\n{0}/\n".format(path) for path in paths), capture_output=True, text=True,
     )
-    return set(found.stdout.splitlines())
+    return {path.rstrip("/") for path in found.stdout.splitlines()}
 
 
 class Docs:
@@ -80,12 +81,12 @@ class Docs:
                     yield "{} has {} words and its limit is {}: move detail to {}.".format(path, words, limit, home)
 
     def names(self):
-        missing = []
+        missing, rooted = [], []
         for path in self.outside(*NAMES_OTHER_TIMES):
             text = self.text[path]
             missing += [
                 (path, link) for target, link in relative_links(path, text)
-                if target not in self.files | self.folders and target not in ROOT_DOCS
+                if target not in self.files | self.folders | ROOT_DOCS
             ]
             for word in WORD.findall(URL.sub("", LINK.sub("", text))):
                 word = word.rstrip("./")
@@ -93,13 +94,13 @@ class Docs:
                     continue
                 if "/" in word and word.partition("/")[0] in self.folders:
                     if word not in self.files | self.folders:
-                        missing.append((path, word))
+                        rooted.append((path, word))
                 elif BARE_FILE.fullmatch(word) and word not in self.file_names:
                     missing.append((path, word))
-        made = ignored([name for _, name in missing]) if missing else set()
+        made = ignored([name for _, name in rooted])
+        missing += [(path, name) for path, name in rooted if name not in made]
         for path, name in missing:
-            if name not in made:
-                yield "{} names {}, which does not exist: name the file that replaced it, or link to it if it is in another repo.".format(path, name)
+            yield "{} names {}, which does not exist: name the file that replaced it, or link to it if it is in another repo.".format(path, name)
 
     def index(self):
         linked = {
