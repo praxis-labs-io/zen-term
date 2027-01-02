@@ -182,7 +182,7 @@ A field is absent when it has no value.
 | `drawer` | `bottom` or `right`. A drawer is listed from its first opening until it closes |
 | `float` | `true` for a pane its tab shows in a float. It closes with its tab, its parent, and the agent above it |
 | `tab_named` | `true` when somebody named the pane's tab, so its title no longer follows its panes |
-| `bounds` | its frame in points from the top left: in the tab's canvas for a split pane, and in the window for a drawer or float, which also carry `bounds_in: "window"`. Absent for a pane that is not drawn: a hidden float or drawer, a drawer or float of a tab that is not showing, and every pane but one in Focus Mode. Scratch and a page float never have it |
+| `bounds` | its frame in points from the top left: in the tab's canvas for a split pane, and in the window for a drawer or float, which also carry `bounds_in: "window"`. Absent for a pane that is not drawn: a hidden float or drawer, a drawer or float of a tab that is not showing, and every pane but one in Focus Mode. A page float never has it |
 | `kind` | `page` for a web page. It has a `url`, and no `address`, `cwd`, `process` or `agent` |
 | `file` | the file or folder a page shows, on its tab's machine |
 | `viewport` | the `width` and `height` a page lays out at, when that is not its pane's size |
