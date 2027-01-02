@@ -136,9 +136,9 @@ extension ControlResponder {
             let isCallersTab = (try? caller(request).get()).map { $0.window === place.window && $0.tab == place.id }
             if let held,
                 let refusal = PageReplacement(
-                    held: held.token, owner: PageCallerScope.ownership(of: held), container: container, request: request
+                    held: held.token, owner: held.pageOwner, container: container, request: request
                 ).refusal(
-                    scope: localPageScope(for: request), inCallersTab: isCallersTab == true,
+                    reach: pageReach(for: request), inCallersTab: isCallersTab == true,
                     stakes: { place.window.closeStakes(pane: held, in: place.id) })
             {
                 return .failure(refusal)

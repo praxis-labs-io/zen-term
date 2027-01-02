@@ -451,38 +451,3 @@ fn rules_pane_send_zen_envelope_display_name_and_endpoint() {
     assert_eq!(PaneKey::parse("ctrl-c").unwrap().server_name(), "ctrl+c");
     assert_eq!(PaneKey::parse("ctrl-C"), None);
 }
-
-#[test]
-fn a_pane_reaches_the_pages_it_and_the_panes_below_it_opened() {
-    let parents = |pane: i64| match pane {
-        7 => Some(3),
-        3 => Some(1),
-        _ => None,
-    };
-    let reach =
-        |caller, opener| page_reach_refusal(ControlCommand::PageNavigate, caller, opener, parents);
-    assert_eq!(reach(7, Some(7)), None);
-    assert_eq!(reach(3, Some(7)), None);
-    assert_eq!(reach(1, Some(7)), None);
-    let refused = reach(7, Some(3)).unwrap();
-    assert_eq!(refused.code, ControlErrorCode::NotFound);
-    assert_eq!(
-        refused.message,
-        "You can use only pages you or your helpers opened."
-    );
-    assert!(reach(7, None).is_some());
-}
-
-#[test]
-fn page_reach_limits_only_the_page_commands_and_ends_on_a_loop() {
-    let looped = |pane: i64| Some(if pane == 4 { 5 } else { 4 });
-    assert!(page_reach_refusal(ControlCommand::PaneClose, 9, Some(4), looped).is_some());
-    assert_eq!(
-        page_reach_refusal(ControlCommand::PaneFocus, 9, Some(4), looped),
-        None
-    );
-    assert_eq!(
-        page_reach_refusal(ControlCommand::PageOpen, 9, None, looped),
-        None
-    );
-}

@@ -271,22 +271,8 @@
       "core": "control",
       "state": "pending",
       "mac": {
-        "apps/macos/Sources/ZenTerm/App/ControlResponder.swift": [
-          "locate",
-          "ambiguousPageTarget"
-        ],
-        "apps/macos/Sources/ZenTerm/App/ControlResponder+Targets.swift": [
-          "findOpenWorkspace",
-          "unnamedClose"
-        ],
         "apps/macos/Sources/ZenTerm/App/ControlResponder+Panes.swift": [
           "checkSplit"
-        ],
-        "apps/macos/Sources/ZenTerm/App/PageCallerScope.swift": [
-          "PageCallerScope"
-        ],
-        "apps/macos/Sources/ZenTerm/App/RelayedCallerScope.swift": [
-          "RelayedCallerScope"
         ]
       },
       "linux": {

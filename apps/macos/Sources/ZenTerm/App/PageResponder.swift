@@ -31,7 +31,7 @@ struct PageResponder {
 
     let windows: () -> [WindowController]
     let raise: (WindowController) -> Void
-    let localScope: (ControlRequest) -> PageCallerScope?
+    let reach: (ControlRequest) -> PageReach?
     var waits = Waits()
 
     func locate(page token: Int) -> PagePlace? {
@@ -48,32 +48,10 @@ struct PageResponder {
         return nil
     }
 
-    // A name reaches the caller's own page first, and another page only when no terminal answers to it, so a
-    // page never takes a name a terminal answered to before.
     func page(_ address: ControlAddress.Pane?, for request: ControlRequest) -> PagePlace? {
-        switch address {
-        case .token(let token)?:
-            return locate(page: token)
-        case .name(let name)?:
-            if let token = Int(name) { return locate(page: token) }
-            let named = windows().flatMap { window in
-                window.pages().filter { $0.page.record.name == name }.compactMap {
-                    PagePlace(window: window, tab: $0.tab, pane: $0.page)
-                }
-            }
-            let eligible: [PagePlace]
-            if RelayedCallerScope.pageCommands.contains(request.cmd), let scope = localScope(request) {
-                eligible = named.filter { scope.refusal(of: request.cmd, targeting: $0.pane) == nil }
-            } else {
-                eligible = named
-            }
-            if let caller = request.caller?.pane, let own = eligible.first(where: { $0.pane.record.parent == caller }) {
-                return own
-            }
-            return windows().allSatisfy { $0.panes(named: name).isEmpty } ? eligible.first ?? named.first : nil
-        case nil:
-            return request.caller?.pane.flatMap(locate(page:))
-        }
+        guard let address else { return request.caller?.pane.flatMap(locate(page:)) }
+        return OpenPanes(in: windows(), caller: request.caller)
+            .page(address, for: request.cmd, reach: reach(request))
     }
 
     func navigatePage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {

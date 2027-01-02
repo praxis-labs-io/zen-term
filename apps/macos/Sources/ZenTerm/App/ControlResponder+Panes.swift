@@ -7,28 +7,9 @@ import TerminalKit
 
 extension ControlResponder {
     func pane(_ address: ControlAddress.Pane?, for request: ControlRequest) -> Result<PanePlace, ControlError> {
-        switch address {
-        case .token(let token):
-            guard let found = locate(pane: token) else {
-                return .failure(ControlError(.notFound, "There is no pane \(token)."))
-            }
-            return .success(PanePlace(window: found.window, tab: found.tab, pane: found.pane))
-        case .name(let name):
-            let addressed = locate(paneShowing: name)
-            if let parent = request.caller?.pane {
-                if let own = locate(paneNamed: name, startedBy: parent) {
-                    return PanePlace.named(name, own, unlessAddressing: addressed)
-                }
-            }
-            let found = locate(paneNamed: name)
-            guard found.count < 2 else {
-                return .failure(ControlError(.ambiguous, "\(found.count) panes are named \(name)."))
-            }
-            guard let only = found.first ?? addressed else {
-                return .failure(ControlError(.notFound, "There is no pane named \(name)."))
-            }
-            return PanePlace.named(name, only, unlessAddressing: addressed)
-        case nil: break
+        if let address {
+            return openPanes(for: request).terminal(address)
+                .map { PanePlace(window: $0.window, tab: $0.tab, pane: $0.pane) }
         }
         return caller(request).flatMap { context in
             guard let tab = context.tab, let pane = context.pane ?? context.window.focusedPane(of: tab) else {
@@ -53,7 +34,7 @@ extension ControlResponder {
             return reply(.failure(ControlError(.badRequest, "pane.place needs the address of the terminal to place.")))
         }
         let answer = { [self] in
-            guard let found = locate(paneShowing: address) else {
+            guard let found = openPane(at: address) else {
                 return reply(.failure(ControlError(.refused, "No window here can show terminal \(address).")))
             }
             if request.args.focus == true {
@@ -62,7 +43,7 @@ extension ControlResponder {
             }
             reply(.success(PaneResult(pane: found.pane.token)))
         }
-        guard locate(paneShowing: address) == nil else { return answer() }
+        guard openPane(at: address) == nil else { return answer() }
         placeTerminal(address, answer)
     }
 

@@ -16,8 +16,8 @@ use std::{sync::mpsc, time::Duration};
 use zenterm_core::{
     control::{
         ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
-        PageContainer, PageNavigation, PagePlaceRefusal, PageReplacementFacts, PageResult,
-        PaneAddress, PaneDirection, page_open_refusal, page_reach_refusal,
+        PageContainer, PageNavigation, PageOwner, PagePlaceRefusal, PageReach,
+        PageReplacementFacts, PageResult, PaneDirection, page_open_refusal, page_reach_refusal,
         page_replacement_refusal,
     },
     layout::{Pane, Record, Terminal},
@@ -241,12 +241,12 @@ fn contained(
             .and_then(|record| record.parent);
         let held_token = sc.binding(sc.page(at), held).0.unwrap_or(held);
         let caller_token = caller.and_then(|c| sc.binding(sc.page(c), c.pane).0);
-        let parent_of = |token: i64| {
-            let at = sc.find_pane(&PaneAddress::Token(token), facts).ok()?;
-            sc.page(at).terminals[&at.pane].record.as_ref()?.parent
+        let owner = PageOwner {
+            agent: None,
+            opener,
         };
         let reach_refuses = caller_token.is_some_and(|caller| {
-            page_reach_refusal(Cmd::PaneClose, caller, opener, parent_of).is_some()
+            page_reach_refusal(Cmd::PaneClose, &owner, &page_reach(sc, caller)).is_some()
         });
         let needs_force = !holds_page && ops::busy(sc, &[at], facts, &[]).is_some();
         let facts_of_place = PageReplacementFacts {
@@ -392,7 +392,7 @@ pub(super) fn find_page(
 }
 
 // Until ZenTerm for Linux tells agents from shells, a page verb from a pane acts only on a page it or a pane below it
-// opened, as the Mac's `PageCallerScope` holds an agent's pane.
+// opened.
 pub(super) fn reach(
     sc: &Scene,
     req: &ControlRequest,
@@ -416,14 +416,25 @@ pub(super) fn reach(
     let Some(caller) = sc.binding(sc.page(caller), caller.pane).0 else {
         return Ok(());
     };
-    let parent_of = |token: i64| {
-        let at = sc.find_pane(&PaneAddress::Token(token), facts).ok()?;
-        sc.page(at).terminals[&at.pane].record.as_ref()?.parent
+    let owner = PageOwner {
+        agent: None,
+        opener: held.record.as_ref().and_then(|record| record.parent),
     };
-    let opener = held.record.as_ref().and_then(|record| record.parent);
-    match page_reach_refusal(req.cmd, caller, opener, parent_of) {
+    match page_reach_refusal(req.cmd, &owner, &page_reach(sc, caller)) {
         Some(refusal) => Err(refusal),
         None => Ok(()),
+    }
+}
+
+fn page_reach(sc: &Scene, caller: i64) -> PageReach {
+    let parent = |at: At| {
+        let record = sc.page(at).terminals[&at.pane].record.as_ref()?;
+        Some((sc.binding(sc.page(at), at.pane).0?, record.parent?))
+    };
+    PageReach {
+        caller,
+        agent: None,
+        parents: sc.panes().into_iter().filter_map(parent).collect(),
     }
 }
 

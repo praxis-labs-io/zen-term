@@ -32,9 +32,7 @@ struct ControlResponder {
     }
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
-        if let error = localPageRefusal(request) { return reply(.failure(error)) }
-        if let error = ambiguousPageTarget(request) { return reply(.failure(error)) }
-        if let error = Self.unnamedClose(request) { return reply(.failure(error)) }
+        if let error = pageRefusal(request) ?? Self.unnamedCloseRefusal(request) { return reply(.failure(error)) }
         switch request.cmd {
         case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)
@@ -78,35 +76,30 @@ struct ControlResponder {
         }
     }
 
-    func ambiguousPageTarget(_ request: ControlRequest) -> ControlError? {
-        switch request.cmd {
-        case .paneFocus, .paneClose, .paneSnapshot, .paneResize, .paneMove, .paneArrange, .pageNavigate, .pageRead,
-            .pageEval, .pageConsole, .pageWait, .pageResize:
-            guard case .name(let name)? = request.args.pane else { return nil }
-            let machine = request.caller?.terminal.flatMap(TerminalAddress.machine(of:))
-            let address = machine.flatMap { machine in name.contains("/") ? nil : "\(machine)/\(name)" } ?? name
-            guard let addressed = locate(paneShowing: address), let named = pages.page(request.args.pane, for: request)
-            else { return nil }
-            return ControlError(
-                .ambiguous,
-                PaneAmbiguity.message(name, named: String(named.pane.token), addressed: String(addressed.pane.token)))
-        default:
-            return nil
+    func pageRefusal(_ request: ControlRequest) -> ControlError? {
+        request.args.pane.flatMap {
+            openPanes(for: request).pageRefusal(
+                $0, for: request.cmd, reach: pageReach(for: request),
+                callersMachine: request.caller?.terminal.flatMap(TerminalAddress.machine(of:)))
         }
     }
 
-    var pages: PageResponder {
-        PageResponder(windows: windows, raise: { [self] in raise($0) }, localScope: localPageScope, waits: pageWaits)
+    func openPanes(for request: ControlRequest) -> OpenPanes {
+        OpenPanes(in: windows(), caller: request.caller, address: terminalAddress)
     }
 
-    func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
+    var pages: PageResponder {
+        PageResponder(windows: windows, raise: { [self] in raise($0) }, reach: pageReach, waits: pageWaits)
+    }
+
+    func openPane(token: Int) -> OpenPanes.Place? {
         for window in windows() {
             if let (tab, pane) = window.pane(token: token) { return (window, tab, pane) }
         }
         return nil
     }
 
-    func locate(paneShowing address: String) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
+    func openPane(at address: String) -> OpenPanes.Place? {
         for window in windows() {
             if let (tab, pane) = window.pane(where: { $0.surface.flatMap(terminalAddress) == address }) {
                 return (window, tab, pane)
@@ -115,21 +108,11 @@ struct ControlResponder {
         return nil
     }
 
-    func locate(paneNamed name: String) -> [(window: WindowController, tab: TabID, pane: PaneHandle)] {
-        windows().flatMap { window in window.panes(named: name).map { (window, $0.tab, $0.pane) } }
-    }
-
-    func locate(paneNamed name: String, startedBy parent: Int?) -> (
-        window: WindowController, tab: TabID, pane: PaneHandle
-    )? {
-        locate(paneNamed: name).first { $0.pane.record.parent == parent }
-    }
-
     private func openWorkspace(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         guard let address = request.args.workspace else {
             return reply(.failure(ControlError(.badRequest, "workspace.open needs a workspace.")))
         }
-        switch findOpenWorkspace(address) {
+        switch workspace(at: address) {
         case .success(let place): return reply(.success(present(place, focus: request.args.focus)))
         case .failure(let error) where error.code != .notFound: return reply(.failure(error))
         case .failure: break
@@ -142,7 +125,7 @@ struct ControlResponder {
     private func openConfigured(_ address: String, from entries: [Workspace], for request: ControlRequest)
         -> ControlReply
     {
-        if case .success(let place) = findOpenWorkspace(address) {
+        if case .success(let place) = workspace(at: address) {
             return .success(present(place, focus: request.args.focus))
         }
         let matches = entries.filter { Self.names($0, address) }
