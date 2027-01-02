@@ -100,11 +100,11 @@ pub fn pane_target(
             };
         }
     };
-    if let Some(refusal) = name_refusal(name, panes, only_callers) {
-        return Err(refusal);
-    }
     let named: Vec<_> = terminals().filter(|(_, p)| p.is_named(name)).collect();
     let own = named.iter().find(|(_, pane)| pane.started_by_caller);
+    if let Some(refusal) = name_refusal(name, panes, only_callers && own.is_none()) {
+        return Err(refusal);
+    }
     if own.is_none() && named.len() > 1 {
         return refused(
             Code::Ambiguous,
@@ -121,8 +121,8 @@ pub fn pane_target(
     }
 }
 
-/// The index of the page `address` names for `command`, or none when it names no page or `command` takes none. A name reaches the caller's own
-/// page first, and another pane's only when no terminal has the name.
+/// The index of the page `address` names for `command`, or none when it names no page or `command` takes none. A name
+/// reaches the caller's own page first, and another pane's only when no terminal has the name.
 pub fn page_target(
     command: ControlCommand,
     address: &PaneAddress,
@@ -168,7 +168,8 @@ pub fn page_target_refusal(
         let PaneAddress::Name(name) = address else {
             return None;
         };
-        let refusal = name_refusal(name, panes, command == ControlCommand::PaneClose);
+        let refuses_others = command == ControlCommand::PaneClose && !page.started_by_caller;
+        let refusal = name_refusal(name, panes, refuses_others);
         if refusal.is_some() {
             return refusal;
         }
@@ -185,13 +186,9 @@ pub fn page_target_refusal(
 }
 
 // An address still reaches the pane, so a name that is also one is left to the ambiguity between the two.
-fn name_refusal(name: &str, panes: &[TargetPane], only_callers: bool) -> Option<ControlError> {
-    let named: Vec<_> = panes.iter().filter(|pane| pane.is_named(name)).collect();
-    let own: Vec<_> = named
-        .iter()
-        .filter(|pane| pane.started_by_caller)
-        .copied()
-        .collect();
+fn name_refusal(name: &str, panes: &[TargetPane], refuses_others: bool) -> Option<ControlError> {
+    let named = panes.iter().filter(|pane| pane.is_named(name));
+    let (own, others): (Vec<_>, Vec<_>) = named.partition(|pane| pane.started_by_caller);
     let addresses = |panes: &[&TargetPane]| {
         let all: Vec<_> = panes.iter().map(|pane| pane.spelled_address()).collect();
         match all.split_last() {
@@ -208,16 +205,17 @@ fn name_refusal(name: &str, panes: &[TargetPane], only_callers: bool) -> Option<
             ),
         ));
     }
-    if !only_callers || !own.is_empty() || named.is_empty() || panes.iter().any(|p| p.is_at(name)) {
+    if !refuses_others || others.is_empty() || panes.iter().any(|p| p.is_at(name)) {
         return None;
     }
-    let others = match named.len() {
-        1 => format!("Pane {} has that name. Name it", addresses(&named)),
-        _ => format!("Panes {} have that name. Name one", addresses(&named)),
+    let started = if own.is_empty() { "pane" } else { "terminal" };
+    let others = match others.len() {
+        1 => format!("Pane {} has that name. Name it", addresses(&others)),
+        _ => format!("Panes {} have that name. Name one", addresses(&others)),
     };
     Some(ControlError::new(
         Code::Refused,
-        format!("You started no pane named {name}. {others} by its address."),
+        format!("You started no {started} named {name}. {others} by its address."),
     ))
 }
 

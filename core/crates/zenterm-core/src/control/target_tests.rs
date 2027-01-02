@@ -117,6 +117,23 @@ fn a_close_a_send_keys_and_an_interrupt_find_by_name_only_a_pane_the_caller_star
 }
 
 #[test]
+fn the_callers_own_page_never_lends_its_name_to_another_callers_pane() {
+    let refused = refusal(
+        Code::Refused,
+        "You started no terminal named review. Pane t1 has that name. Name it by its address.",
+    );
+    let beside_a_terminal = [terminal(1, "review", false), page(50, "review", true)];
+    assert_eq!(
+        pane_target(&named("review"), &beside_a_terminal, true),
+        Err(refused)
+    );
+    assert_eq!(
+        pane_target(&named("review"), &[page(50, "review", true)], true),
+        Err(refusal(Code::NotFound, "There is no pane named review."))
+    );
+}
+
+#[test]
 fn a_close_finds_by_name_only_a_page_the_caller_opened() {
     let panes = [page(50, "docs", false), page(51, "notes", true)];
     let refused = |command, address| page_target_refusal(command, &address, &panes, None, None);

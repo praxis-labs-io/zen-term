@@ -1639,8 +1639,31 @@ fn a_close_finds_by_name_only_a_pane_the_caller_started() {
 }
 
 #[test]
-fn a_caller_no_pane_holds_still_closes_a_terminal() {
-    let mut rig = Rig::new();
+fn a_close_finds_by_name_the_callers_helper_on_another_machine() {
+    let mut rig = rig_with_a_peer();
+    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    for (address, token, name, parent) in [
+        ("air/t8", 41, "mine", "core-1/t1"),
+        ("air/t9", 42, "theirs", "core-2/t1"),
+    ] {
+        let labels = json!({"zen.place": "tab", "zen.name": name, "zen.parent": parent});
+        rig.zen_terminal(address, token, labels);
+        rig.ok("pane.place", json!({"pane": address}));
+    }
+    let closed = rig.send_as(1, "pane.close", json!({"pane": "mine"}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    let theirs = rig.send_as(1, "pane.close", json!({"pane": "theirs"}));
+    assert_eq!(theirs["error"]["code"], "refused", "{theirs}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["air/t8"]);
+}
+
+#[test]
+fn a_caller_no_pane_holds_still_closes_a_terminal_and_focuses_a_page() {
+    let mut rig = served_rig();
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, None, args, 40), Ok(40));
+    let focused = rig.send_as(77, "pane.focus", json!({"pane": 40}));
+    assert_eq!(focused["ok"], true, "{focused}");
     rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
     rig.ok("pane.place", json!({"pane": "t8"}));
     let closed = rig.send_as(77, "pane.close", json!({"pane": 32}));

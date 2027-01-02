@@ -6,9 +6,10 @@ use zenterm_core::{
     control::{
         AgentKey, AgentNeed, AgentState, AgentStatus, BoundsSpace, ControlAddress, ControlCaller,
         ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
-        ListAgent, ListPane, ListProcess, ListTab, ListWorkspace, TargetPane, TargetTab,
-        TargetWorkspace, ViewResult, ViewServer, ViewTab, ViewWindow, ViewWorkspace, WireBounds,
-        WireSize, page_target, page_target_refusal, pane_target, tab_target, workspace_target,
+        ListAgent, ListPane, ListProcess, ListTab, ListWorkspace, PAGE_COMMANDS, TargetPane,
+        TargetTab, TargetWorkspace, ViewResult, ViewServer, ViewTab, ViewWindow, ViewWorkspace,
+        WireBounds, WireSize, page_target, page_target_refusal, pane_target, tab_target,
+        workspace_target,
     },
     keymap::KeyAction,
     panes::PaneRect,
@@ -208,6 +209,14 @@ impl Scene<'_> {
         caller_token.is_some() && caller_token == held.record.as_ref().and_then(|r| r.parent)
     }
 
+    // `zen pane run --machine` labels a helper with its parent's address after this server's id.
+    fn started_elsewhere(&self, caller: At, helper: Option<&Facts>) -> bool {
+        let address = self.binding(self.page(caller), caller.pane).1;
+        let link = self.shell.core.as_ref().zip(address);
+        let link = link.map(|(core, address)| format!("{core}/{address}"));
+        link.is_some() && helper.and_then(|helper| helper.labels.get("zen.parent")) == link.as_ref()
+    }
+
     /// The focused pane of the active tab, where a command with no target and no caller acts.
     pub fn current(&self) -> At {
         let space = self.shell.selected;
@@ -241,7 +250,9 @@ impl Scene<'_> {
                 token,
                 name: super::pages::listed_name(fact, held),
                 address,
-                started_by_caller: caller.is_some_and(|caller| self.started(caller, at, facts)),
+                started_by_caller: caller.is_some_and(|caller| {
+                    self.started(caller, at, facts) || self.started_elsewhere(caller, fact)
+                }),
                 page: held.page.as_ref().map(|_| super::pages::owner(held)),
             }
         };
@@ -261,7 +272,10 @@ impl Scene<'_> {
         if page_target(req.cmd, address, &listed, None).is_none() {
             return Ok(None);
         }
-        let caller = self.caller(req.caller.as_ref())?;
+        let caller = match PAGE_COMMANDS.contains(&req.cmd) {
+            true => self.caller(req.caller.as_ref())?,
+            false => None,
+        };
         let reach = caller.and_then(|caller| super::pages::page_reach(self, caller));
         match page_target_refusal(req.cmd, address, &listed, reach.as_ref(), None) {
             Some(refusal) => Err(refusal),
