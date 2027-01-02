@@ -36,9 +36,9 @@ happens runs after `drainMainQueue()`, which lands what is already queued on mai
 event and the end of the navigation, over any scroll the page made by then, unless the page set
 `history.scrollRestoration` to `manual`. So `PageReloadScroll` places the page again once the navigation finishes.
 
-**A page test that loads a `file://` URL can block the main thread for 5 seconds,** because macOS's sandbox
-service sometimes doesn't answer WebKit's request to read the file. An `http` load makes no such request. Load a new
-test's page over `http`, unless it checks something only a file page has, and give its load more than 5 seconds.
+**A page test that loads a `file://` URL can block the main thread for 5 seconds,** because macOS sometimes takes
+5 seconds to answer WebKit's request to read the file. An `http` load makes no such request. Load a new test's page
+over `http`, unless it checks something only a file page has, and give its load more than 5 seconds.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
