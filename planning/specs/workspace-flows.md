@@ -132,7 +132,7 @@ Once the hold ends, watching a real comparison handoff can run beside it. That i
 | The server | The versioned record of each machine's sessions |
 | The app that asked | Private decisions, in the first version |
 
-Private records never go in `~/.zenterm`. [Durable storage](../../docs/architecture.md#durable-storage) says where they go.
+Private records never go in `~/.zenterm`. [Files ZenTerm keeps](../../core/docs/storage.md) says where they go.
 
 ### What the core move already covers
 
@@ -150,7 +150,7 @@ Reattaching at launch stays separate from Recently Closed.
 ## Done, seen and decided are three things
 
 - **Seen stays out of Context.** An agent's Done mark says nobody has looked at its finished turn. Clearing it never answers a pending question.
-- **Each turn needs its own acknowledgment.** The core defines the transitions, each app says whether the person is looking, and the server keeps one acknowledgment per turn. Then a late clear from one app can't take down a newer turn's mark. Today a mark that one client of the server clears is cleared in the others ([architecture](../../docs/architecture.md)).
+- **Each turn needs its own acknowledgment.** The core defines the transitions, each app says whether the person is looking, and the server keeps one acknowledgment per turn. Then a late clear from one app can't take down a newer turn's mark. Today a mark that one client of the server clears is cleared in the others ([agent rules](../../apps/macos/docs/agent-state.md)).
 - **A phone can answer later, never on its own.** It sends a proposed answer to the app that asked. That app checks it again, records it and confirms. The phone never reports success while that app is out of reach.
 
 ## Open questions

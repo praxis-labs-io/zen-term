@@ -99,7 +99,7 @@ const LUCIDE_SCALE: u16 = 1050;
 // A brand mark fills its box edge to edge, so it sits a touch inside it to keep air around it in the chip.
 const BRAND_SCALE: u16 = 900;
 
-pub(super) const fn glyph(name: &'static str, mark: &'static str, look: Look) -> Brand {
+pub(crate) const fn glyph(name: &'static str, mark: &'static str, look: Look) -> Brand {
     Brand {
         name,
         mark: Mark::Glyph(mark),
@@ -109,7 +109,7 @@ pub(super) const fn glyph(name: &'static str, mark: &'static str, look: Look) ->
     }
 }
 
-pub(super) const fn kind(name: &'static str, mark: &'static str, hue: AccentSlot) -> Brand {
+pub(crate) const fn kind(name: &'static str, mark: &'static str, hue: AccentSlot) -> Brand {
     Brand {
         hue: Some(hue),
         ..glyph(name, mark, Look::Neutral)
@@ -552,8 +552,8 @@ mod tests {
         let marks = root.join("../../../macos/Sources/ZenTerm/Resources");
         let mut entries = std::collections::BTreeSet::new();
         let pages = [
-            super::super::page_surface::WEB,
-            super::super::page_surface::NOT_CONNECTED,
+            crate::features::pages::page_surface::WEB,
+            crate::features::pages::page_surface::NOT_CONNECTED,
         ];
         for brand in Brand::all().chain(pages) {
             let file = brand.resource();

@@ -133,7 +133,7 @@ Done when:
 - Scroll mode's cursor and the cursor trail stay on their text, checked on screen.
 - A drag holds the display's frame rate on a 120 Hz display, with and without heavy output.
 - One integration test scrolls a live surface to a position between rows and reads it back.
-- `docs/architecture.md` no longer says scrolling is whole-cell, and `docs/config/config` describes what `scroll-multiplier` now means. Its "1 = raw" is wrong once 1.5 is the value that follows the fingers.
+- `apps/macos/docs/terminals.md` no longer says scrolling is whole-cell, and `docs/config/config` describes what `scroll-multiplier` now means. Its "1 = raw" is wrong once 1.5 is the value that follows the fingers.
 
 ### 3. Find out whether fullscreen programs can scroll by the pixel
 

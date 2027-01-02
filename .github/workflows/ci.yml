@@ -7,6 +7,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+    # A push of only docs starts no run, except docs/config/, which a macOS test reads. The last match wins.
+    paths: ['**', '!**/docs/**', '!**/AGENTS.md', '!planning/**', '!README.md', '!ROADMAP.md', 'docs/config/**']
 
 # The workflow reads the repo and nothing else. Spelled out rather than inherited so a
 # fork PR, which runs with the base repo's default token scope, cannot be handed write.
@@ -67,7 +69,7 @@ jobs:
       - &skip-mac-tests
         name: Skip macOS tests (nothing they cover changed)
         if: needs.changes.result == 'success' && needs.changes.outputs.code == 'false'
-        run: echo "Only docs, planning, skills, the iPhone app or its bridge changed; skipping macOS tests."
+        run: echo "Only docs, planning, skills, the Linux app, the iPhone app or its bridge changed; skipping macOS tests."
 
       - &start-test-timer
         name: Start job timer

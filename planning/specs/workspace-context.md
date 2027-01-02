@@ -28,7 +28,7 @@ This is the first slice. A planning Page that combines several helpers' findings
 ## Starting point
 
 - The [control protocol](../../docs/control-protocol.md) already covers helper coordination and remote calls, Page opening and inspection, parent-scoped waits, and `window.zen.send`. The bridge delivers Page-authored JSON to a waiting or eligible parent; it is not a durable decision record and does not establish who clicked a button.
-- The [Page architecture](../../docs/architecture.md) already separates rendering and navigation from the Page's pane record, supports served folders and remote forwarding, and lets ordinary Pages outlive their parents. None of those lifetimes guarantees that a scratch file, process, or URL is still usable.
+- The [page code](../../apps/macos/docs/pages.md) already separates rendering and navigation from the Page's pane record, supports served folders and remote forwarding, and lets ordinary Pages outlive their parents. None of those lifetimes guarantees that a scratch file, process, or URL is still usable.
 - The [Agent work spec](../ideas/agent-work.md) supplies a place to find an agent's runs, links, and pull requests. Its named work rows can be replaced, and much of its state intentionally follows the agent. Reuse those views and references where possible. Do not hang a recorded answer on a replaceable work row or extend the lifetime of every work row to keep answers alive.
 
 ## Proposed model
@@ -58,7 +58,7 @@ Handoff states: `pending`, `answered`, `superseded`, `withdrawn`. Requester term
 
 For the prototype, make the originating ZenTerm app the single writer for the handoff and decision. Persist a small local record keyed by the workspace's stable identity; validate that identity and its removal lifecycle first. Use the same control routes that reach that app from connected agents. No new server-side store, offline writes, or cross-client synchronization in the first slice. If the origin can't be reached, a remote writer gets an unavailable error, not a claim that its write was queued.
 
-A Page source the user keeps follows [Durable storage](../../docs/architecture.md#durable-storage), in a store separate from the decision about a particular revision. A file can describe a decision, not prove who made it. A missing or offline source does not mean it was deleted.
+A Page source the user keeps follows [Files ZenTerm keeps](../../core/docs/storage.md), in a store separate from the decision about a particular revision. A file can describe a decision, not prove who made it. A missing or offline source does not mean it was deleted.
 
 Do not serialize live waits, verified routes, or Page tokens as if they were durable. After relaunch, resolve locators and check identities again. Keep the question and decision independently of the Page, but do not copy HTML, terminal output, or credentials into the handoff store. Pending records must be dismissible; bound completed records and define workspace deletion and cleanup before general release. Keeping a Page as a reusable tool is a later, explicit action, not a side effect of saving a decision.
 

@@ -66,7 +66,7 @@ against, and is skipped otherwise. `bin/ci-changes` lists the paths. A skipped c
 Mac app's they read. `Bridge` also runs for `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and
 `bin/tests/phone-bridge.mjs`. Both are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
 Pull requests that change only docs, `planning/`,
-skills, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
+skills, `apps/linux`, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. The two test jobs run on separate
 macOS runners. Each builds and runs its suite serially with
@@ -200,10 +200,11 @@ holds a copy of a shared rule.
 blocking I/O on the main queue. The chrome is the product and a stalled main
 thread is a beachball. Work off-main, hop back to main for the UI update.
 
-[`docs/architecture.md`](architecture.md) is the full picture.
+[`apps/macos/docs/`](../apps/macos/docs) explains each area of the Mac app: terminals, layout, pages,
+keys and config, agents, and the server.
 [`apps/macos/docs/swift-conventions.md`](../apps/macos/docs/swift-conventions.md) is the AppKit traps past what
-a linter catches: read it before touching window sizing, event routing, layers,
-config live-apply, or interaction tests.
+a linter catches: read it before touching window sizing, event routing, layers
+or config live-apply. [`testing.md`](../apps/macos/docs/testing.md) has the ones that bite in tests.
 
 ## Tests
 
@@ -302,7 +303,10 @@ direction, and `planning/research/` and `planning/evals/` hold dated reports.
 | --- | --- |
 | a config key or default | `docs/config/config` |
 | a keyboard shortcut | `docs/config/config` |
-| how a subsystem fits together | `docs/architecture.md` |
+| how an area of the Mac app works | its file in `apps/macos/docs/` |
+| how an area of the Linux app works | its file in `apps/linux/docs/` |
+| worktrees or commands on a machine | `cli/docs/worktrees.md` |
+| files kept in `~/.zenterm` | `core/docs/storage.md` |
 | an AppKit trap you hit | `apps/macos/docs/swift-conventions.md`, add to it |
 | a dependency or bundled resource | `apps/macos/docs/third-party-notices.md` |
 | a `zen` command or a control socket reply | `docs/control-protocol.md` |

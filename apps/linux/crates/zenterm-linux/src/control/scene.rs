@@ -1,8 +1,5 @@
-use crate::chrome::{
-    names::Names,
-    offline_gate::OfflineAction,
-    state::{Page, Shell, Slot},
-};
+use crate::chrome::state::{Page, Shell, Slot};
+use crate::features::{machines::offline_gate::OfflineAction, tabs::names::Names};
 use serde_json::Value;
 use std::collections::HashMap;
 use zenterm_core::{

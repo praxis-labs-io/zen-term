@@ -62,18 +62,4 @@ phone only, readable while the phone is unlocked. It takes an `https` address al
 cannot. It says that the bridge needs an update, keeps its code, and connects once the new bridge runs. An older app works
 with a newer bridge.
 
-## What to know before you change it
-
-- **The bridge decides and words everything, and the app only draws.** The list's order, a row's words, what it takes and the
-  theme's colors all come from there. A rule goes in the bridge, so the next phone app has it too.
-- **The app never sends the token.** `BridgeLine.swift` is its only way to the network. It sends a pass that is good for one run
-  of the bridge, and believes no answer without the bridge's proof. The bridge's README says how both are made. A test fails
-  when another file reaches the network, or when a route has no test.
-- **There is no live terminal.** The Ghostty that ZenTerm pins builds no iOS library, so the app shows the screen as text, or as
-  a grid for a full-screen program.
-- **A message can be spoken.** The phone writes it down itself, and no sound leaves it. A phone without that recognition shows no
-  microphone.
-
-`AppModel.swift` holds what the app knows, `Bridge.swift` asks the bridge over `BridgeLine.swift`, and `KeptBridge.swift` keeps
-the code in the keychain. `ListScreen.swift` and `AgentScreen.swift` draw. `OpenTerminal.swift` holds one terminal and runs
-one action on it at a time. `GridView.swift` draws a full-screen program, and `ZoomView.swift` zooms it.
+[What to know before you change it](AGENTS.md).

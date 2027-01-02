@@ -1,6 +1,6 @@
 // A shortcut drawn as the Mac's `KeycapView`: a mark for each modifier and named key, the rest as text.
 
-use super::palette::chord_label;
+use crate::features::palette::palette::chord_label;
 use gtk4::prelude::*;
 use zenterm_core::{
     keymap::{KeyChord, Modifiers},
@@ -61,7 +61,7 @@ pub fn tokens(chord: &KeyChord) -> Vec<Token> {
     tokens
 }
 
-pub(super) fn key_text(key: &str) -> String {
+pub(crate) fn key_text(key: &str) -> String {
     key.split('_')
         .map(|word| {
             let mut chars = word.chars();

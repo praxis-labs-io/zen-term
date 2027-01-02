@@ -1,6 +1,6 @@
-use super::sidebar::MachineFilter;
-use super::workspace_order::{Listed, Refusal};
-use crate::machine_appearance::MachineAppearances;
+use crate::features::machines::machine_appearance::MachineAppearances;
+use crate::features::sidebar::sidebar::MachineFilter;
+use crate::features::sidebar::workspace_order::{Listed, Refusal};
 use std::collections::HashMap;
 use zenterm_core::{
     commands::CommandId as C,
@@ -45,9 +45,9 @@ impl Slot {
 }
 
 #[derive(Default)]
-pub(super) struct Ids(i64);
+pub(crate) struct Ids(i64);
 impl Ids {
-    pub(super) fn next(&mut self) -> i64 {
+    pub(crate) fn next(&mut self) -> i64 {
         self.0 += 1;
         self.0
     }
@@ -667,7 +667,7 @@ pub struct Shell {
     /// The machine tile that picks which workspaces and agents the sidebar lists.
     pub filter: MachineFilter,
     /// The tab on the canvas when a machine with no workspace was picked, which keeps the pick while it shows.
-    pub(super) empty_pick: Option<i64>,
+    pub(crate) empty_pick: Option<i64>,
     /// The sidebar row the keyboard is on, while the sidebar has the keyboard.
     pub sidebar_cursor: Option<usize>,
     pub config: GeneralConfig,
@@ -677,11 +677,11 @@ pub struct Shell {
     pub machines: Vec<Listed>,
     /// The display names a person gave machines on this computer.
     pub appearances: MachineAppearances,
-    pub(super) ids: Ids,
-    pub(super) folder: String,
+    pub(crate) ids: Ids,
+    pub(crate) folder: String,
     pub core: Option<String>,
     /// The window's tool floats, which no layout document holds.
-    pub tools: super::tool_floats::ToolFloats,
+    pub tools: crate::features::tool_floats::tool_floats::ToolFloats,
 }
 #[derive(Debug, PartialEq)]
 pub enum Effect {
@@ -729,7 +729,7 @@ impl Shell {
         shell
     }
     /// Adds `workspace` after its machine's others, and answers where it went. The selection stays on its workspace.
-    pub(super) fn add(&mut self, workspace: Workspace, machine: Option<Machine>) -> usize {
+    pub(crate) fn add(&mut self, workspace: Workspace, machine: Option<Machine>) -> usize {
         let gap = self.config.pane_gap;
         let space = Space::load(workspace, machine, &mut self.ids, gap);
         let tab = space.active();
@@ -906,7 +906,7 @@ impl Shell {
     }
     /// Names the selected workspace, or its tab, `text`, unless its machine went offline while the name was typed.
     pub fn rename(&mut self, workspace: bool, text: &str) -> Result<(), Refusal> {
-        let gated = super::offline_gate::OfflineAction::Rename;
+        let gated = crate::features::machines::offline_gate::OfflineAction::Rename;
         if let Some(refusal) = self.offline_refusal(self.selected, gated) {
             return Err(refusal);
         }

@@ -8,7 +8,7 @@ fn event(seq: u64, kind: &str, data: Value) -> ServerEvent {
 
 fn blocked() -> Report {
     Report {
-        state: super::super::attention::AgentState::Blocked,
+        state: crate::features::agents::attention::AgentState::Blocked,
         app: "claude".into(),
         message: String::new(),
         title: "Fix login".into(),
@@ -128,7 +128,7 @@ fn a_later_snapshot_drops_what_it_no_longer_lists() {
     let applied = reports.apply(read(&missed, &mut seen));
     assert_eq!(seen, 20);
     let done = Report {
-        state: super::super::attention::AgentState::Done,
+        state: crate::features::agents::attention::AgentState::Done,
         app: String::new(),
         message: String::new(),
         title: String::new(),
@@ -170,7 +170,8 @@ fn a_removed_machine_drops_its_terminals_and_a_renamed_one_moves_them() {
 
 #[test]
 fn a_status_kept_before_its_pane_appears_lists_its_agent_once_the_pane_does() {
-    use super::super::{attention::AgentState, sidebar, state::Machine};
+    use crate::chrome::state::Machine;
+    use crate::features::{agents::attention::AgentState, sidebar::sidebar};
     use zenterm_core::layout::{LayoutDocument, Workspace};
     let mut seen = 0;
     let mut reports = TerminalReports::default();
@@ -203,7 +204,7 @@ fn a_status_kept_before_its_pane_appears_lists_its_agent_once_the_pane_does() {
     }
     let rows = sidebar::agents(
         &shell,
-        &super::super::names::Names::new(&reports, &attention),
+        &crate::features::tabs::names::Names::new(&reports, &attention),
     );
     assert_eq!(rows.len(), 1);
     assert_eq!(

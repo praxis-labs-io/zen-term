@@ -32,7 +32,7 @@ value that does nothing. Read the parser/default, not the ticket.
 | `docs/config/config` | every config key + default | this repo → website `reference/config` (`sync-docs`, drift-checked) |
 | `docs/config/workspaces` | workspace file fields | same path → website `reference/workspaces` |
 | `docs/config/themes/` | example theme file | this repo → website `reference/themes` (`sync-docs`) |
-| `docs/architecture.md` | the one architecture doc | public, but for contributors rather than users |
+| `AGENTS.md` and `docs/` in `apps/macos/`, `apps/linux/`, `apps/ios/`, `cli/` and `core/` | how each part runs and works, and its traps | public, but for contributors rather than users |
 | `apps/macos/docs/releasing.md` | `bin/release`, versioning guards, notarization, Sparkle | public, maintainer-facing |
 | `apps/macos/docs/third-party-notices.md` | re-probing the notices after a ghostty pin move | public, maintainer-facing |
 | `apps/macos/docs/swift-conventions.md` | AppKit and Swift traps | public, contributor-facing |

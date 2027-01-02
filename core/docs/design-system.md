@@ -127,4 +127,4 @@ Motion shows direction: tabs move sideways, and workspaces move up and down. It 
 
 ## Extending it
 
-Ask before adding a role, a token, a tier or a primitive. A new role or token goes in `zenterm-core`. The Mac keeps its own copy of the space, type and motion tokens in Swift, in `apps/macos/Sources/ZenTerm/Tokens/`, so a change to one of those is made in both.
+Ask before adding a role, a token, a tier or a primitive, and before changing a motion value. Those were approved as they are. A new role or token goes in `zenterm-core`. The Mac keeps its own copy of the space, type and motion tokens in Swift, in `apps/macos/Sources/ZenTerm/Tokens/`, so a change to one of those is made in both.

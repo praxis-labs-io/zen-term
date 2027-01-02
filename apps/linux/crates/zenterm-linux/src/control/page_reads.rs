@@ -7,11 +7,11 @@ use super::{
     pages::{find_page, reach},
     scene::{At, Scene, error},
 };
-use crate::chrome::{
-    page_reads::{self, SCRIPT_WAIT},
-    page_surface::{PageSurface, SETTLE},
-    page_waits::{WaitId, WaitOutcome},
-    pages,
+use crate::features::{
+    pages::page_reads::{self, SCRIPT_WAIT},
+    pages::page_surface::{PageSurface, SETTLE},
+    pages::page_waits::{WaitId, WaitOutcome},
+    pages::pages,
 };
 use serde::Serialize;
 use serde_json::Value;

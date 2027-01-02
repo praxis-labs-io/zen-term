@@ -990,7 +990,7 @@ the extension and skill earlier builds installed, and leaves that out, since tha
 `zen page new <template> <name>` copies a page template that ships with `zen` (`tracker`, `spec`, `designs`,
 `phone` or `blank`) into a new folder, and prints the path of its `index.html` and a line that names its `RECIPE.md`.
 A bare name makes the folder among the pages the workspace keeps in `~/.zenterm`
-([Kept pages](architecture.md#kept-pages)). Text that holds a `/` or starts with `.` or `~` is the path of the folder
+([Kept pages](../core/docs/storage.md#kept-pages)). Text that holds a `/` or starts with `.` or `~` is the path of the folder
 to create. It opens nothing and reads no socket. An unknown template is a usage error that lists them. It exits 1 when
 the folder exists, and writes nothing there. For a name, it says to update the page that has it.
 `zen page list` prints the workspace's kept pages by name, as `{"pages":[{"name":"release","path":"/..."}]}`. `path` is

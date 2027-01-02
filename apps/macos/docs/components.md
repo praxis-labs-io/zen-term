@@ -53,6 +53,17 @@ Which Mac primitive to use for what, and the traps in each. The shared rules are
 | Where a drag will land | `PaneDropOverlay` over panes, `NavDropOverlay` over tabs and the nav, `InsertionLine` for a slot |
 | A tooltip | `ChromeTooltip`. `HoverCardView` for a card |
 
+## Cards, forms and menus
+
+- **A toast's words come from a factory on its owner,** never the call site. The Component Gallery draws from the same ones, so add a new toast there too.
+- **Every confirm is a `ConfirmCard` with a `ConfirmPrompt`.** One that can't be undone starts with no button focused, so Return does nothing.
+- **A failed save shows in the form, above its buttons,** never in a toast.
+- **A panel over `PaletteOverlay` gives rows and nothing else.** The shell owns size, position, the search field and the empty state.
+- **A `ShortcutRecorder` must end however its panel closes.** Every window shares it, and an armed one takes every key.
+- **Every doing-nothing answer is a toast,** at most one of a kind in 3 seconds, because held keys repeat.
+- **A message about the current state goes away when its cause does.**
+- **A card, form or menu works without a mouse.**
+
 ## Traps
 
 - **A terminal's text can't be recolored by the chrome.** Dim a pane with a veil over it.
@@ -61,4 +72,6 @@ Which Mac primitive to use for what, and the traps in each. The shared rules are
 - **Settings keeps one highlight.** Its nav sets `ListRow.focusStrengthensCurrent` and draws no focus fill of its own.
 - **A narrow page header gives things up in an order** the core decides (`pane_header_row`), for both apps.
 - **A link-state chip, find and scroll mode each take over the header's chip and name.** Find wins over scroll mode, and both win over a link state.
+- **A field's `resignFirstResponder` never fires,** because the field editor is the responder. Use `controlTextDidEndEditing`.
+- **Every `Spinner` steps on one shared clock.** A Core Animation loop redraws the window far more often.
 - **Headers can be off** (`pane-headers`). Find and a link state still show one. Scroll mode does not.

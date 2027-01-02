@@ -1,11 +1,14 @@
 use super::{
-    dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
-    floats::{Ending, LineageKeys},
-    pane_view::{close_tip, hide_tip},
-    split_view,
     state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
     terminals::{self, TerminalReports},
+};
+use crate::design_lint::sources;
+use crate::features::{
+    nav_drag::dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
+    panes::floats::{Ending, LineageKeys},
+    panes::pane_view::{close_tip, hide_tip},
+    panes::split_view,
 };
 use std::fs;
 use zenterm_core::{
@@ -1203,8 +1206,9 @@ fn chrome_icons_are_bundled_lucide_strokes_and_no_system_icon_is_named() {
     }
     let quoted = concat!("-sym", "bolic\"");
     let mut named = Vec::new();
-    for entry in fs::read_dir(root.join("src/chrome")).unwrap() {
-        let source = fs::read_to_string(entry.unwrap().path()).unwrap();
+    let folders = ["src/chrome", "src/features"].map(|folder| root.join(folder));
+    for path in folders.iter().flat_map(|folder| sources(folder)) {
+        let source = fs::read_to_string(path).unwrap();
         for (at, _) in source.match_indices(quoted) {
             let start = source[..at].rfind('"').unwrap() + 1;
             named.push(source[start..at + quoted.len() - 1].to_string());
@@ -1337,7 +1341,7 @@ fn a_docked_float_tiles_at_the_layouts_end_and_outlives_its_parent() {
     s.page_mut().zoom = true;
     assert_eq!(
         s.dock(place, float, rect(), true),
-        Err(super::floats::DockRefusal::FocusMode)
+        Err(crate::features::panes::floats::DockRefusal::FocusMode)
     );
     s.page_mut().zoom = false;
     assert_eq!(s.dock(place, float, rect(), true), Ok(()));
@@ -1349,7 +1353,7 @@ fn a_docked_float_tiles_at_the_layouts_end_and_outlives_its_parent() {
     assert!(record.outlives_parent && record.parent == Some(1));
     assert_eq!(
         s.dock(place, float, rect(), true),
-        Err(super::floats::DockRefusal::NotFloat)
+        Err(crate::features::panes::floats::DockRefusal::NotFloat)
     );
     assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);
 }
@@ -1403,7 +1407,7 @@ fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
 #[test]
 fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
     let (mut s, agent, float) = agent_shell();
-    let mut live = super::lineage::LiveAgents::default();
+    let mut live = crate::features::agents::lineage::LiveAgents::default();
     live.reported(agent);
     let unrelated = std::collections::HashSet::from([(None, 9)]);
     assert!(
