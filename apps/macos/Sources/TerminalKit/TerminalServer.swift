@@ -454,8 +454,9 @@ public final class TerminalServer {
 
     nonisolated static func confirmsEnd(_ lookup: Result<ServerTerminal, Error>) -> Bool {
         switch lookup {
-        case .success(let terminal): terminal.isFinished
-        case .failure(ServerError.refused(kind: "not_found", _, removed: true)): true
+        case .success(let terminal): serverSaysEnded(state: terminal.state, refusal: nil, removed: false)
+        case .failure(ServerError.refused(let kind, _, let removed)):
+            serverSaysEnded(state: nil, refusal: kind, removed: removed)
         case .failure: false
         }
     }

@@ -231,6 +231,14 @@
       }
     },
     {
+      "ticket": "ZEN-1712",
+      "rule": "Which pages close once the terminal that opened them ends, and which answer from a server says it did",
+      "core": "close_stakes",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
       "ticket": "ZEN-1608",
       "rule": "Applying a layout another app or zen changed: moves, closes and Scratch",
       "core": "layout",
@@ -651,8 +659,7 @@
           "TerminalStatusRecord"
         ],
         "apps/macos/Sources/TerminalKit/TerminalServer.swift": [
-          "attachRefusalEndedForGood",
-          "confirmsEnd"
+          "attachRefusalEndedForGood"
         ],
         "apps/macos/Sources/ZenTerm/Features/Panes/PaneRecord.swift": [
           "PaneRecord"
