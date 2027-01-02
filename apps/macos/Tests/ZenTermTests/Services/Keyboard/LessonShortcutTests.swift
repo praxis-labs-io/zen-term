@@ -11,7 +11,8 @@ struct LessonShortcutTests {
     private func lesson() throws -> String {
         let guide = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
             .appendingPathComponent("cli/Sources/AgentSetup/Shared/Guides/start.md")
         return try String(contentsOf: guide, encoding: .utf8)
     }

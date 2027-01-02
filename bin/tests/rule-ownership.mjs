@@ -170,7 +170,7 @@ test("a moved row fails while the Mac's old type is still declared, and passes o
   };
   const stale = fixture();
   setOwnership(stale, moved);
-  assertFails(stale, /ZEN-2 is moved to zenterm-core module naming, but Sources\/ZenTerm\/WorkspaceOrder\.swift still declares WorkspaceOrder/);
+  assertFails(stale, /ZEN-2 is moved to zenterm-core module naming, but apps\/macos\/Sources\/ZenTerm\/WorkspaceOrder\.swift still declares WorkspaceOrder/);
 
   const done = fixture();
   setOwnership(done, moved);
@@ -190,7 +190,7 @@ test("a moved row fails while Linux's old copy is declared in a file new since t
   });
   rmSync(join(root, `${linux}/order.rs`));
   write(root, { [`${linux}/ordering.rs`]: rules });
-  assertFails(root, /ZEN-2 is moved .* but linux\/crates\/zenterm-linux\/src\/ordering\.rs still declares order/);
+  assertFails(root, /ZEN-2 is moved .* but apps\/linux\/crates\/zenterm-linux\/src\/ordering\.rs still declares order/);
 });
 
 test('a name that files older than the merge base also declare fails nothing, pending or moved', () => {
@@ -214,6 +214,36 @@ test('a name that files older than the merge base also declare fails nothing, pe
   assertPasses(root);
 });
 
+test('a name fails nothing in a file that only moved folders, and fails in the listed file or a new one under either root', () => {
+  const moved = (data) => {
+    data.rows[1].state = 'moved';
+    data.rows[1].core = 'naming';
+    data.rows[1].linux = {};
+  };
+  const base = () => {
+    const root = fixture();
+    write(root, { 'apps/macos/Sources/ZenTerm/Other.swift': 'func shown() {\n    let WorkspaceOrder = 1\n}\n' });
+    rmSync(join(root, `${linux}/order.rs`));
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'callers');
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    setOwnership(root, moved);
+    return root;
+  };
+  const folder = base();
+  rmSync(join(folder, 'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift'));
+  mkdirSync(join(folder, 'cli/Sources/zen'), { recursive: true });
+  git(folder, 'mv', 'apps/macos/Sources/ZenTerm/Other.swift', 'cli/Sources/zen/Other.swift');
+  assertPasses(folder);
+
+  write(folder, { 'cli/Sources/zen/Order.swift': 'struct WorkspaceOrder {}\n' });
+  assertFails(folder, /but cli\/Sources\/zen\/Order\.swift still declares WorkspaceOrder/);
+
+  const listed = base();
+  git(listed, 'mv', 'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift', 'apps/macos/Sources/ZenTerm/Sorting.swift');
+  assertFails(listed, /but apps\/macos\/Sources\/ZenTerm\/Sorting\.swift still declares WorkspaceOrder/);
+});
+
 test("a moved row's Linux file that stays with no UI code needs another row", () => {
   const root = fixture();
   setOwnership(root, (data) => {
@@ -230,7 +260,7 @@ test('a listed file that names no declaration fails', () => {
   setOwnership(root, (data) => {
     data.rows[1].linux[`${linux}/order.rs`] = [];
   });
-  assertFails(root, /ZEN-2 lists linux\/crates\/zenterm-linux\/src\/order\.rs with no declaration/);
+  assertFails(root, /ZEN-2 lists apps\/linux\/crates\/zenterm-linux\/src\/order\.rs with no declaration/);
 });
 
 test('a frozen file keeps its limit when it is renamed, and a new frozen file starts at none', () => {
@@ -287,16 +317,16 @@ test('a test item ends at its own body, field or arm, and no later', () => {
 test('a listed path that no longer exists fails, so a rename updates the row', () => {
   const renamed = fixture();
   git(renamed, 'mv', `${linux}/order.rs`, `${linux}/ordering.rs`);
-  assertFails(renamed, /ZEN-2 lists linux\/crates\/zenterm-linux\/src\/order\.rs, which does not exist/);
+  assertFails(renamed, /ZEN-2 lists apps\/linux\/crates\/zenterm-linux\/src\/order\.rs, which does not exist/);
 
   const platform = fixture();
   git(platform, 'mv', `${linux}/socket.rs`, `${linux}/listener.rs`);
-  assertFails(platform, /lists linux\/crates\/zenterm-linux\/src\/socket\.rs, which does not exist/);
+  assertFails(platform, /lists apps\/linux\/crates\/zenterm-linux\/src\/socket\.rs, which does not exist/);
 });
 
 test('a pending row whose name its file no longer declares fails', () => {
   const root = edited('apps/macos/Sources/ZenTerm/WorkspaceOrder.swift', (text) => text.replace('WorkspaceOrder', 'WorkspaceSort'));
-  assertFails(root, /ZEN-2 names WorkspaceOrder in Sources\/ZenTerm\/WorkspaceOrder\.swift, which no longer declares it/);
+  assertFails(root, /ZEN-2 names WorkspaceOrder in apps\/macos\/Sources\/ZenTerm\/WorkspaceOrder\.swift, which no longer declares it/);
 });
 
 test('a zenterm-core module with no row fails', () => {

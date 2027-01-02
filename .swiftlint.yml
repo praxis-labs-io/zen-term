@@ -156,7 +156,7 @@ custom_rules:
   hardcoded_color:
     name: "Hardcoded color"
     included: "apps/macos/Sources/ZenTerm/.*\\.swift"
-    excluded: "apps/macos/Sources/ZenTerm/(Tokens|Core/Theming|Gallery)/.*"
+    excluded: "apps/macos/Sources/ZenTerm/(Tokens|Services/Theming|Gallery)/.*"
     regex: "NSColor\\((white|red|srgbRed|calibratedRed|calibratedWhite|deviceRed|deviceWhite|hue|displayP3Red|genericGamma22White):|\\bNSColor\\.(white|black|red|green|blue|yellow|orange|gray|darkGray|lightGray|system\\w+|\\w*[lL]abelColor|controlAccentColor|\\w+TextColor|windowBackgroundColor|controlColor|separatorColor|underPageBackgroundColor)\\b|[cC]olor\\w*\\s*[:=]\\s*\\.(white|black)\\b|(?<![\\w.])\\.(labelColor|secondaryLabelColor|tertiaryLabelColor|placeholderTextColor|controlAccentColor|systemRed|systemBlue|systemGray)\\b(?!\\()"
     match_kinds: [identifier, keyword]
     message: "Resolve colors from Theme.current: a literal ignores a bring-your-own theme and washes out on a light one."
@@ -164,7 +164,7 @@ custom_rules:
   raw_alpha:
     name: "Raw alpha"
     included: "apps/macos/Sources/ZenTerm/.*\\.swift"
-    excluded: "apps/macos/Sources/ZenTerm/(Tokens|Core/Theming)/.*"
+    excluded: "apps/macos/Sources/ZenTerm/(Tokens|Services/Theming)/.*"
     regex: "\\.withAlphaComponent\\("
     match_kinds: [identifier]
     message: "Take ink and fills from the theme's roles: a raw alpha is tuned for one background and fails on another theme."
@@ -392,21 +392,21 @@ custom_rules:
   untokened_radius:
     name: "Untokened radius"
     included: "apps/macos/Sources/ZenTerm/.*\\.swift"
-    excluded: "apps/macos/Sources/ZenTerm/(Tokens/ChromeMetrics|Core/Config/GeneralConfig)\\.swift"
+    excluded: "apps/macos/Sources/ZenTerm/(Tokens/ChromeMetrics|Services/Config/GeneralConfig)\\.swift"
     regex: "\\b(?:cornerRadius|xRadius|yRadius|borderWidth|lineWidth)\\s*[:=]\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])|\\b\\w*(?:[Rr]adius|[Ss]troke|[Bb]orderWidth|[Ll]ineWidth)\\s*:\\s*CGFloat\\s*=\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])|\\b(?:width|height)Anchor\\.constraint\\(equalToConstant:\\s*1\\)"
     message: "Take corner radii and border widths from ChromeMetrics.Radius and ChromeMetrics.Border."
     severity: error
   untokened_spacing:
     name: "Untokened spacing"
     included: "apps/macos/Sources/ZenTerm/.*\\.swift"
-    excluded: "apps/macos/Sources/ZenTerm/(Tokens/ChromeMetrics|Core/Config/GeneralConfig)\\.swift"
+    excluded: "apps/macos/Sources/ZenTerm/(Tokens/ChromeMetrics|Services/Config/GeneralConfig)\\.swift"
     regex: "(?:\\.spacing\\s*=\\s*|\\bspacing:\\s*|setCustomSpacing\\(\\s*|\\bconstant:\\s*|insetBy\\(dx:\\s*|insetBy\\(dx:[^,)]*,\\s*dy:\\s*|NSEdgeInsets\\([^)]*?\\b(?:top|left|bottom|right):\\s*|heightAnchor\\.constraint\\((?:\\w+:\\s*)?equalToConstant:\\s*(?!1\\))|\\b(?!max|min)[a-z]\\w*(?:Height|Spacing|Gap|Inset|Padding):\\s*)-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])"
     message: "Take spacing, insets and heights from ChromeMetrics.Spacing and ChromeMetrics.Height."
     severity: error
   untokened_spacing_constant:
     name: "Untokened spacing constant"
     included: "apps/macos/Sources/ZenTerm/.*\\.swift"
-    excluded: "apps/macos/Sources/ZenTerm/(Tokens/ChromeMetrics|Core/Config/GeneralConfig)\\.swift"
+    excluded: "apps/macos/Sources/ZenTerm/(Tokens/ChromeMetrics|Services/Config/GeneralConfig)\\.swift"
     regex: "\\b(?:let|var)\\s+(?!max|min)(?:\\w*(?:[Ii]nset|[Gg]ap|[Ss]pacing|[Pp]adding|[Mm]argin|[Hh]eight|[Ii]ndent)|top|bottom|leading|trailing|[a-z]\\w*To[A-Z]\\w*)\\s*:\\s*CGFloat\\s*=\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])|\\b(?!max|min)[a-z]\\w*(?:Height|Spacing|Gap|Inset|Padding)\\s*:\\s*CGFloat\\s*=\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])"
     message: "Take spacing, insets and heights from ChromeMetrics.Spacing and ChromeMetrics.Height."
     severity: error

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Proves a test can fail: puts back the merge base's copy of the branch's changed Sources files, or of the paths named,
-# builds, and fails unless the filter then fails. Restores the files on any exit. Needs a clean tree.
+# Proves a test can fail: puts back the merge base's copy of the branch's changed files in apps/macos/Sources and
+# cli/Sources, or of the paths named, builds, and fails unless the filter then fails. Restores the files on any exit.
+# Needs a clean tree.
 # Usage: bin/red-proof <swift test filter> [path ...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,9 +15,9 @@ if (($#)); then
     paths=("$@")
 else
     paths=()
-    while IFS= read -r path; do paths+=("$path"); done < <(git diff --name-only --diff-filter=M "$base" HEAD -- Sources)
+    while IFS= read -r path; do paths+=("$path"); done < <(git diff --name-only --diff-filter=M "$base" HEAD -- apps/macos/Sources cli/Sources)
 fi
-((${#paths[@]})) || { echo "✗ no changed Sources file to revert: name the paths" >&2; exit 2; }
+((${#paths[@]})) || { echo "✗ no changed source file to revert: name the paths" >&2; exit 2; }
 for path in "${paths[@]}"; do
     git cat-file -e "HEAD:$path" 2>/dev/null && git cat-file -e "$base:$path" 2>/dev/null ||
         { echo "✗ $path is not in both HEAD and the merge base: name only files the fix modified" >&2; exit 2; }

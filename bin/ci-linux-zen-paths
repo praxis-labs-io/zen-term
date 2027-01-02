@@ -38,8 +38,7 @@ while pending:
         continue
     visited.add(name)
     target = targets[name]
-    path = target.get("path") or f"Sources/{name}"
-    paths.add(path.rstrip("/"))
+    paths.add(target["path"].rstrip("/"))
     for dependency in target["dependencies"]:
         for kind, details in dependency.items():
             if kind in ("byName", "target") and details[0] in targets:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate the app icons from make-icon.swift. Pure macOS tooling.
-#   bin/make-icon.sh            both AppIcon.icns and AppIcon-Dev.icns (keeps them in sync)
-#   bin/make-icon.sh --dev      only AppIcon-Dev.icns (leaves the release icon untouched)
-#   bin/make-icon.sh --release  only AppIcon.icns
+#   apps/macos/icon/make-icon.sh            both AppIcon.icns and AppIcon-Dev.icns (keeps them in sync)
+#   apps/macos/icon/make-icon.sh --dev      only AppIcon-Dev.icns (leaves the release icon untouched)
+#   apps/macos/icon/make-icon.sh --release  only AppIcon.icns
 set -euo pipefail
 cd "$(dirname "$0")"
 

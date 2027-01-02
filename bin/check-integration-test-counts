@@ -341,7 +341,7 @@ def load_list(list_path: Path) -> tuple[dict[str, int], list[str]]:
 
 def check(root: Path = ROOT, list_path: Path = LIST, tests_dir: Path = TESTS_DIR) -> int:
     listed, errors = load_list(list_path)
-    xctest_classes = collect_xctest_classes(root / "Tests") if (root / "Tests").is_dir() else {"XCTestCase"}
+    xctest_classes = collect_xctest_classes(tests_dir.parent)
     seen: set[str] = set()
     rel_list = list_path.relative_to(root) if list_path.is_relative_to(root) else list_path
 

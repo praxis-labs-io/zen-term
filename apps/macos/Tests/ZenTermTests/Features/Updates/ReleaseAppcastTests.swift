@@ -11,7 +11,7 @@ import ZenTermTestSupport
 struct ReleaseAppcastTests {
     private func publishedItem() throws -> SUAppcastItem {
         var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { root.deleteLastPathComponent() }
+        for _ in 0..<7 { root.deleteLastPathComponent() }
         let fixture = root.appendingPathComponent("bin/tests/fixtures/appcast.xml")
         return try SparkleFeedReader.item(in: String(contentsOf: fixture, encoding: .utf8))
     }

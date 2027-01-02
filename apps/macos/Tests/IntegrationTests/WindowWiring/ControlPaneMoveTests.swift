@@ -277,7 +277,8 @@ final class ControlPaneMoveTests: WindowTestCase {
     private func guideExample() throws -> [PaneCommands.Move] {
         let guide = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("cli/Sources/AgentSetup/Shared/Guides/move.md")
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("cli/Sources/AgentSetup/Shared/Guides/move.md")
         let text = try String(contentsOf: guide, encoding: .utf8)
         let example = try XCTUnwrap(text.components(separatedBy: "### Worked example").last)
         let block = try XCTUnwrap(example.components(separatedBy: "```sh\n").dropFirst().first)

@@ -9,7 +9,7 @@ import ZenTermTestSupport
 struct GuideExampleTests {
     private static let guides = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("cli/Sources/AgentSetup/Shared/Guides")
+        .deletingLastPathComponent().appendingPathComponent("cli/Sources/AgentSetup/Shared/Guides")
 
     private static func commands(in guide: String) throws -> [String] {
         let text = try String(contentsOf: guides.appendingPathComponent("\(guide).md"), encoding: .utf8)
