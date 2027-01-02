@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -27,13 +27,18 @@ function stubZen(context, args = 'context --agent claude --hook-input') {
   return { PATH: `${bin}:/usr/bin:/bin`, stdinFile: join(dir, 'stdin') };
 }
 
+// The input is a file, not a pipe: a hook that exits without reading a pipe can fail its writer with EPIPE.
 function runHook(env, start = 'startup', script = hook) {
   const { stdinFile, ...environment } = env;
+  const inputFile = join(root, 'input.json');
+  writeFileSync(inputFile, JSON.stringify({ session_id: 's1', source: start }));
+  const input = openSync(inputFile, 'r');
   const result = spawnSync('/bin/bash', [script], {
     env: environment,
-    input: JSON.stringify({ session_id: 's1', source: start }),
+    stdio: [input, 'pipe', 'pipe'],
     encoding: 'utf8',
   });
+  closeSync(input);
   assert.equal(result.error, undefined);
   return { status: result.status, stdout: result.stdout };
 }
