@@ -290,6 +290,18 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
         let focus = ui.shell.borrow().page().focus;
         return edit_address(ui, focus);
     }
+    open(ui, cmd, "")
+}
+
+/// The folder a relative path typed in `shell`'s current tab starts from.
+pub fn typing_folder(shell: &Shell) -> String {
+    let session = shell.page().session_folder();
+    session.map_or_else(|| shell.space().workspace.folder.clone(), str::to_string)
+}
+
+/// Opens `address` where the New Page command `cmd` opens its page. An empty one opens a blank page with its address
+/// field open.
+pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
     let side = match cmd {
         C::NewPageLeft => Some(Direction::Left),
         C::NewPageRight => Some(Direction::Right),
@@ -311,11 +323,8 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
     let mut shell = ui.shell.borrow_mut();
     let token = ui.host.claim_page_token(None, held_tokens(&shell, -1));
     let space = shell.selected;
-    let folder = shell
-        .page()
-        .session_folder()
-        .map_or_else(|| shell.space().workspace.folder.clone(), str::to_string);
-    let opened = page_terminal("", &folder, token, None, (None, None));
+    let folder = typing_folder(&shell);
+    let opened = page_terminal(address, &folder, token, None, (None, None));
     let pane = match side {
         None => {
             let mut tab = new_tab(&folder);
@@ -346,7 +355,9 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
     shell.page_mut().focus(pane);
     drop(shell);
     ui.refresh();
-    edit_address(ui, pane)
+    if address.is_empty() {
+        edit_address(ui, pane)
+    }
 }
 
 fn edit_address(ui: &Rc<Window>, id: i64) {
