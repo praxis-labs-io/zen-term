@@ -582,7 +582,7 @@
 # keybind = select_workspace_1=cmd+ctrl+1         # … through select_workspace_9=cmd+ctrl+9
 # keybind = close_workspace=cmd+ctrl+w           # asks first if something runs, or if it is the last
 #                                                # one
-# keybind = next_waiting_agent=cmd+shift+a       # the agent in this window that has waited longest
+# keybind = next_waiting_agent=cmd+shift+a       # this window's agents: waiting for an answer, then finished
 # keybind = toggle_agent_picker=cmd+shift+o      # search this window's agents, focus or close one
 #
 # ─── Coming from Ghostty ─────────────────────────────────────────────────────
