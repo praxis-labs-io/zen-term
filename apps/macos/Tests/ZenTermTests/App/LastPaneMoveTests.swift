@@ -1,7 +1,6 @@
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
-
-@testable import ZenTerm
 
 @MainActor
 @Suite(.leakChecked)
@@ -10,7 +9,7 @@ struct LastPaneMoveTests {
         let beside: Bool
         var running = false
         var window = false
-        var others = 0
+        var others: UInt32 = 0
         let keeps: Bool
     }
 
@@ -24,16 +23,18 @@ struct LastPaneMoveTests {
     ])
     func theTabStaysOnlyWhenClosingItWouldStopSomething(_ c: Case) {
         let stakes = CloseStakes(
-            closesWindow: c.window, closesOtherWindows: c.others, isRunning: c.running, panes: [], floats: [])
+            closesWindow: c.window, closesOtherWindows: c.others, isRunning: c.running)
         let otherwise: LastPaneMove = c.beside ? .refused : .closesTab
 
-        #expect(LastPaneMove.outcome(toNewTabBeside: c.beside, stakes: stakes) == (c.keeps ? .keepsTab : otherwise))
+        #expect(
+            lastPaneMove(toNewTabBeside: c.beside, staysInTab: false, stakes: stakes)
+                == (c.keeps ? .keepsTab : otherwise))
     }
 
     @Test func aTabThatKeepsThePaneInAFloatStays() {
         let stakes = CloseStakes(
-            closesWindow: false, closesOtherWindows: 0, isRunning: false, panes: [], floats: [])
+            closesWindow: false, closesOtherWindows: 0, isRunning: false)
 
-        #expect(LastPaneMove.outcome(toNewTabBeside: false, staysInTab: true, stakes: stakes) == .keepsTab)
+        #expect(lastPaneMove(toNewTabBeside: false, staysInTab: true, stakes: stakes) == .keepsTab)
     }
 }

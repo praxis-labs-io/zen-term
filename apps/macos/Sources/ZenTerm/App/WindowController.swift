@@ -1419,11 +1419,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func focusPage(_ token: Int, in tab: TabID) { TabPlace(window: self, id: tab).focus(token: token) }
 
-    func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
+    func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> ListedCloseStakes? {
         controlCoordinator.closeStakes(tab: id, sparingWorkOf: spared)
     }
 
-    func closeStakes(workspace id: WorkspaceID) -> CloseStakes? { controlCoordinator.closeStakes(workspace: id) }
+    func closeStakes(workspace id: WorkspaceID) -> ListedCloseStakes? { controlCoordinator.closeStakes(workspace: id) }
 
     func focusedPane(of tab: TabID) -> PaneHandle? { TabPlace.focusedPane(of: tab, in: self) }
 
@@ -1437,9 +1437,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller(tab)?.splitRefusal(pane: token, axis: axis)
     }
 
-    func closeStakes(closingTabOf tab: TabID) -> CloseStakes? { controlCoordinator.closeStakes(closingTabOf: tab) }
+    func closeStakes(closingTabOf id: TabID) -> ListedCloseStakes? { controlCoordinator.closeStakes(closingTabOf: id) }
 
-    func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> CloseStakes? {
+    func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> ListedCloseStakes? {
         controlCoordinator.closeStakes(pane: pane, in: tab, closedByItsParent: closedByItsParent)
     }
 
@@ -1447,7 +1447,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controlCoordinator.removePane(token, in: tab, by: closer)
     }
 
-    func closeStakes(atPath path: URL) -> CloseStakes { controlCoordinator.closeStakes(atPath: path) }
+    func closeStakes(atPath path: URL) -> ListedCloseStakes { controlCoordinator.closeStakes(atPath: path) }
 
     func workspaceOpenState(at path: URL) -> WorkspaceOpenState {
         if holdsWorkspace(at: path) { return .here }

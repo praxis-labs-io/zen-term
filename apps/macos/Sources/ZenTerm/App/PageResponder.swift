@@ -355,11 +355,11 @@ struct PageResponder {
 
     func closePageIfAddressed(_ request: ControlRequest) -> ControlReply? {
         guard let place = page(request.args.pane, for: request), request.args.pane != nil else { return nil }
-        if place.pane.location == .tree, let stakes = place.window.closeStakes(closingTabOf: place.tab),
-            stakes.needsForce,
-            request.args.force != true
+        if place.pane.location == .tree, request.args.force != true,
+            let refusal = place.window.closeStakes(closingTabOf: place.tab)?.refusal(
+                closing: "pane \(place.pane.token)")
         {
-            return .failure(stakes.refusal(closing: "pane \(place.pane.token)"))
+            return .failure(refusal)
         }
         if request.args.dryRun != true { place.window.removePane(place.pane.token, in: place.tab, by: .agent) }
         return .success(NoPayload())

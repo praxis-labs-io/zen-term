@@ -6,6 +6,9 @@ import TabKit
 import Testing
 import ZenTermTestSupport
 
+import struct ZenTermCore.LineagePane
+import func ZenTermCore.floatsOutlivingExitedAgents
+
 @testable import TerminalKit
 @testable import ZenTerm
 
@@ -78,17 +81,16 @@ final class ReattachAgentFloatsTests {
 
     private func reapOrphanedFloats() {
         let panes = allPanes()
-        let byToken = Dictionary(uniqueKeysWithValues: panes.map { ($0.pane.token, $0.pane) })
-        let floats = panes.filter { $0.pane.location == .float }.map {
-            (scope: $0.tab, token: $0.pane.token, parent: $0.pane.record.parent)
-        }
-        let orphaned = AgentLineage.floatsOutlivingAgents(floats: floats) { token in
-            guard let pane = byToken[token] else { return nil }
-            let runs = pane.surfaceID.map { self.roster.live($0) != nil } ?? false
-            return (pane.record.parent, runs)
-        }
-        for orphan in orphaned {
-            _ = tabs[orphan.scope]?.close(pane: orphan.token, by: .agent)
+        let floats = panes.filter { $0.pane.location == .float }
+        let orphaned = floatsOutlivingExitedAgents(
+            floats: floats.map { Int64($0.pane.token) },
+            panes: panes.map { _, pane in
+                LineagePane(
+                    id: Int64(pane.token), parent: pane.record.parent.map(Int64.init),
+                    runsAgent: pane.surfaceID.map { self.roster.live($0) != nil } ?? false)
+            })
+        for (tab, pane) in floats where orphaned.contains(Int64(pane.token)) {
+            _ = tabs[tab]?.close(pane: pane.token, by: .agent)
         }
     }
 

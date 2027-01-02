@@ -1,5 +1,6 @@
 import ControlProtocol
 import TabKit
+import ZenTermCore
 
 @MainActor
 struct ChildStakes {
@@ -18,11 +19,16 @@ struct ChildStakes {
     let otherWindows: [WindowController]
 
     var isRunning: Bool { !running.isEmpty || !floats.isEmpty }
-    var hasCascaded: Bool { !cascaded.isEmpty }
     var floatTitles: [String] { floats.map(\.title) }
     var listings: [ListResult.Pane] { running.map { $0.window.listing(of: $0.pane, in: $0.tab) } }
     var names: [String] { names(of: running) + floatTitles }
     var cascadedNames: [String] { names(of: cascaded) }
+
+    func stakes(isRunning closingIsRunning: Bool) -> CloseStakes {
+        CloseStakes(
+            closesWindow: closesWindow, closesOtherWindows: UInt32(otherWindows.count),
+            isRunning: closingIsRunning || isRunning)
+    }
 
     func names(outside window: WindowController) -> [String] {
         names(of: running.filter { $0.window !== window }) + floats.filter { $0.window !== window }.map(\.title)
@@ -44,73 +50,60 @@ struct ChildStakes {
     func panePrompt(closing pane: PaneHandle?, in tab: TabID, lastPane: Bool, window: WindowController)
         -> ConfirmPrompt?
     {
-        guard let workspace = window.workspace(of: tab) else { return nil }
-        let closesWindow = lastPane && workspace.tabIDs.count == 1 && window.holdsOneWorkspace || self.closesWindow
-        let paneIsBusy = pane?.surface?.isBusy == true
-        let tabIsRunning = lastPane && window.controlCoordinator.isRunning(tab: tab)
-        guard closesWindow || !otherWindows.isEmpty || paneIsBusy || isRunning || hasCascaded || tabIsRunning
-        else { return nil }
-        let program = paneIsBusy ? pane?.surface?.programInFront : nil
-        let subject: CloseWarning.Subject =
-            closesWindow
-            ? .lastPane(running: window.windowIsRunning)
-            : (lastPane
-                ? .tab(running: tabIsRunning)
-                : .closing(pane, isBusy: paneIsBusy, program: program))
-        let named = (closesWindow ? window.windowIsRunning : lastPane) ? [program].compactMap { $0 } : []
-        let hidden = lastPane && pane == nil ? window.controlCoordinator.hiddenRunningNames(inTab: tab) : []
-        let names = named + names(closingWindow: closesWindow ? window : nil, or: hidden)
-        return CloseWarning.prompt(
-            closing: subject, naming: names, alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
+        guard window.workspace(of: tab) != nil else { return nil }
+        let isBusy = pane?.surface?.isBusy == true
+        let control = window.controlCoordinator
+        return prompt(
+            closing: .pane(
+                place: pane?.location.familyPlace ?? .tree, program: isBusy ? pane?.surface?.programInFront : nil,
+                isLast: lastPane),
+            isRunning: lastPane ? control.isRunning(tab: tab) : isBusy, in: window,
+            naming: lastPane && pane == nil ? control.hiddenRunningNames(inTab: tab) : [])
     }
 
     func tabPrompt(closing id: TabID, window: WindowController) -> ConfirmPrompt? {
-        guard let workspace = window.workspace(of: id) else { return nil }
-        let closesWindow = workspace.tabIDs.count == 1 && window.holdsOneWorkspace || self.closesWindow
-        let tabIsRunning = window.controlCoordinator.isRunning(tab: id)
-        guard closesWindow || tabIsRunning || isRunning || hasCascaded || !otherWindows.isEmpty else { return nil }
-        let subject: CloseWarning.Subject =
-            closesWindow ? .lastTab(running: window.windowIsRunning) : .tab(running: tabIsRunning)
-        let names = names(
-            closingWindow: closesWindow ? window : nil, or: window.controlCoordinator.hiddenRunningNames(inTab: id))
-        return CloseWarning.prompt(
-            closing: subject, naming: names, alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
+        guard window.workspace(of: id) != nil else { return nil }
+        let control = window.controlCoordinator
+        return prompt(
+            closing: .tab, isRunning: control.isRunning(tab: id), in: window,
+            naming: control.hiddenRunningNames(inTab: id))
     }
 
     // The window closes too when the kept tab's own panes close with a parent in one of these.
     func otherTabsPrompt(closing ids: [TabID], window: WindowController) -> ConfirmPrompt? {
         let running = window.controlCoordinator.runningTabNames(among: ids)
-        guard !running.isEmpty || isRunning || hasCascaded || closesWindow || !otherWindows.isEmpty else { return nil }
-        let subject: CloseWarning.Subject =
-            closesWindow
-            ? .otherTabsAndWindow(running: window.windowIsRunning) : .otherTabs(running: !running.isEmpty)
-        return CloseWarning.prompt(
-            closing: subject, naming: names(closingWindow: closesWindow ? window : nil, or: running),
-            alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
+        return prompt(closing: .otherTabs, isRunning: !running.isEmpty, in: window, naming: running)
     }
 
     func workspacePrompt(closing workspace: WorkspaceController, window: WindowController) -> ConfirmPrompt? {
-        let closesWindow = window.holdsOneWorkspace || self.closesWindow
-        let workspaceIsRunning = window.controlCoordinator.isRunning(workspace: workspace)
-        guard closesWindow || workspaceIsRunning || isRunning || hasCascaded || !otherWindows.isEmpty
-        else { return nil }
-        let subject: CloseWarning.Subject =
-            closesWindow
-            ? .lastWorkspace(running: window.windowIsRunning)
-            : .workspace(workspace.name, running: workspaceIsRunning)
-        let names = names(
-            closingWindow: closesWindow ? window : nil,
-            or: window.controlCoordinator.runningTabNames(among: workspace.tabIDs))
+        let control = window.controlCoordinator
+        return prompt(
+            closing: .workspace(name: workspace.name), isRunning: control.isRunning(workspace: workspace), in: window,
+            naming: control.runningTabNames(among: workspace.tabIDs))
+    }
+
+    func windowPrompt(closing window: WindowController) -> ConfirmPrompt? {
+        prompt(closing: .window, isRunning: window.windowIsRunning, in: window, naming: [])
+    }
+
+    private func prompt(
+        closing: Closing, isRunning: Bool, in window: WindowController, naming inside: [String]
+    ) -> ConfirmPrompt? {
+        let closesWindow = closing == .window || self.closesWindow
+        let names = names(closingWindow: closesWindow ? window : nil, or: inside)
         return CloseWarning.prompt(
-            closing: subject, naming: names, alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
+            for: CloseFacts(
+                closing: closing, isRunning: isRunning, closesWindow: closesWindow,
+                windowIsRunning: window.windowIsRunning,
+                stops: names, alsoCloses: cascadedNames, otherWindows: UInt32(otherWindows.count)))
     }
 
     // Children close after their parent, wherever they are in any window, so the warning has to count them first.
     static func compute(
-        windows: [WindowController], owner: WindowController, closing tabs: Set<FamilyStakes.Tab>, panes: Set<Int>,
+        windows: [WindowController], owner: WindowController, closing tabs: Set<FamilyTab>, panes: Set<Int>,
         sparingWorkOf spared: Int?, leaving: Set<Int> = []
     ) -> ChildStakes {
-        let byWindowID = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) })
+        let byWindowID = Dictionary(uniqueKeysWithValues: windows.map { (Int64($0.windowID), $0) })
         let allPanes = windows.flatMap { window in
             let terminals = window.workspaces.flatMap { workspace in
                 workspace.tabIDs.flatMap { id in
@@ -122,34 +115,36 @@ struct ChildStakes {
             let pages = window.pages().map { Pane(window: window, tab: $0.tab, pane: $0.page) }
             return (terminals + pages).filter { !leaving.contains($0.pane.token) }
         }
-        let byToken = Dictionary(allPanes.map { ($0.pane.token, $0) }) { first, _ in first }
-        let stakes = FamilyStakes.compute(
-            windows: windows.map { FamilyStakes.Window(id: $0.windowID, tabs: $0.allTabIDs) },
-            owner: owner.windowID,
-            panes: allPanes.map { entry in
-                FamilyStakes.Pane(
-                    window: entry.window.windowID, tab: entry.tab, token: entry.pane.token,
-                    location: entry.pane.location, record: entry.pane.record,
-                    isBusy: entry.pane.surface?.isBusy == true,
-                    isVisible: isVisible(entry.pane, in: entry.window),
-                    isPage: entry.pane.page != nil, runsAgent: entry.window.runsAgent(entry.pane))
-            },
-            closingTabs: tabs, closingPanes: panes, sparingWorkOf: spared)
+        let byToken = Dictionary(allPanes.map { (Int64($0.pane.token), $0) }) { first, _ in first }
+        let stakes = familyStakes(
+            windows: windows.map { FamilyWindow(id: Int64($0.windowID), tabs: $0.allTabIDs.map { Int64($0.raw) }) },
+            owner: Int64(owner.windowID), panes: allPanes.map(familyPane), closingTabs: Array(tabs),
+            closingPanes: panes.map(Int64.init), sparingWorkOf: spared.map(Int64.init))
         let otherWindows = stakes.otherEmptiedWindows.compactMap { byWindowID[$0] }
         let floats =
             stakes.cascadedTabs.flatMap { key in
                 byWindowID[key.window].map { window in
-                    let scratch = window.floats.scratch(in: key.tab)?.surface
-                    return window.floats.runningTitles(scope: key.tab) { $0 !== scratch }.map { (window, $0) }
+                    let tab = TabID(Int(key.tab))
+                    let scratch = window.floats.scratch(in: tab)?.surface
+                    return window.floats.runningTitles(scope: tab) { $0 !== scratch }.map { (window, $0) }
                 } ?? []
             }
             + otherWindows.flatMap { window in
                 window.floats.runningTitles(scope: nil).map { (window: window, title: $0) }
             }
         return ChildStakes(
-            running: stakes.runningTokens.compactMap { byToken[$0] },
-            cascaded: stakes.cascadedTokens.compactMap { byToken[$0] },
+            running: stakes.running.compactMap { byToken[$0] }, cascaded: stakes.cascaded.compactMap { byToken[$0] },
             floats: floats, closesWindow: stakes.closesOwnerWindow, otherWindows: otherWindows)
+    }
+
+    private static func familyPane(_ entry: Pane) -> FamilyPane {
+        let (window, pane) = (entry.window, entry.pane)
+        return FamilyPane(
+            id: Int64(pane.token), window: Int64(window.windowID), tab: Int64(entry.tab.raw),
+            place: pane.location.familyPlace, parent: pane.record.parent.map(Int64.init),
+            outlivesParent: pane.record.outlivesParent || pane.record.parentUnconfirmed,
+            isBusy: pane.surface?.isBusy == true, isVisible: isVisible(pane, in: window), isPage: pane.page != nil,
+            runsAgent: window.runsAgent(pane))
     }
 
     private static func isVisible(_ pane: PaneHandle, in window: WindowController) -> Bool {

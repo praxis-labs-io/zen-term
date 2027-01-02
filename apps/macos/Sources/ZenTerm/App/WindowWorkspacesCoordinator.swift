@@ -7,7 +7,9 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 
+import struct ZenTermCore.CloseStakes
 import enum ZenTermCore.CommandId
+import enum ZenTermCore.LastPaneMove
 
 @MainActor
 final class WindowWorkspacesCoordinator {
@@ -318,7 +320,7 @@ final class WindowWorkspacesCoordinator {
     }
 
     private func closeStakes(tab: TabID, leaving: Set<Int>) -> CloseStakes? {
-        owner.controlCoordinator.closeStakes(tab: tab, leaving: leaving)
+        owner.controlCoordinator.closeStakes(tab: tab, leaving: leaving)?.stakes
     }
 
     // What a pane's header asks of its window: a command, or a drop on a slot or a drawer of the tab.

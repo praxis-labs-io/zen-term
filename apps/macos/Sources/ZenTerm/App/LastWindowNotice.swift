@@ -13,8 +13,8 @@ final class LastWindowNotice {
 
     func closePrompt(stopsOutsideServer: Bool, keepsPrograms: Bool) -> ConfirmPrompt? {
         let pointsToMenuBar = keepsPrograms && !defaults.bool(forKey: Self.shownKey)
-        if stopsOutsideServer { return CloseWarning.closeKeepingServerPanes(pointsToMenuBar: pointsToMenuBar) }
-        return pointsToMenuBar ? CloseWarning.firstCloseKeepingPrograms : nil
+        if stopsOutsideServer { return CloseWarning.prompt(keeping: .closeWindow(pointsToMenuBar: pointsToMenuBar)) }
+        return pointsToMenuBar ? CloseWarning.prompt(keeping: .firstCloseWindow) : nil
     }
 
     func closed(keepingPrograms: Bool) {

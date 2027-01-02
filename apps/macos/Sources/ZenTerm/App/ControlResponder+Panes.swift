@@ -66,8 +66,8 @@ extension ControlResponder {
             else {
                 return .failure(ControlError(.notFound, "There is no pane \(token)."))
             }
-            if stakes.needsForce, request.args.force != true {
-                return .failure(stakes.refusal(closing: "pane \(token)"))
+            if request.args.force != true, let refusal = stakes.refusal(closing: "pane \(token)") {
+                return .failure(refusal)
             }
             if request.args.dryRun != true { place.window.removePane(token, in: place.tab, by: .agent) }
             return .success(NoPayload())

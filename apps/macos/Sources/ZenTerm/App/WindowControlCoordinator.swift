@@ -8,6 +8,13 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 
+import struct ZenTermCore.CloseStakes
+import struct ZenTermCore.FamilyTab
+import struct ZenTermCore.LineagePane
+import func ZenTermCore.agentAtOrAbove
+import func ZenTermCore.floatsLosingClosedAgents
+import func ZenTermCore.floatsOutlivingExitedAgents
+
 @MainActor
 final class WindowControlCoordinator {
     private unowned let owner: WindowController
@@ -154,11 +161,17 @@ final class WindowControlCoordinator {
     }
 
     func agentPane(atOrAbove token: Int) -> Int? {
-        AgentLineage.agentPane(atOrAbove: token, pane: lineagePane(token:))
+        agentAtOrAbove(pane: Int64(token), panes: lineage()).map(Int.init)
     }
 
-    private func lineagePane(token: Int) -> (parent: Int?, runsAgent: Bool)? {
-        familyPane(token: token).map { ($0.pane.record.parent, $0.window.runsAgent($0.pane)) }
+    private func lineage() -> [LineagePane] {
+        familyWindows.flatMap { window in
+            window.terminals().map { entry in
+                LineagePane(
+                    id: Int64(entry.pane.token), parent: entry.pane.record.parent.map(Int64.init),
+                    runsAgent: window.runsAgent(entry.pane))
+            }
+        }
     }
 
     func familyPlace(token: Int) -> (window: WindowController, tab: TabID)? {
@@ -209,32 +222,28 @@ final class WindowControlCoordinator {
         workspace(of: id)?.isClosedByRemoval(of: path, tabFolder: owner.controller(id)?.openedCWD) ?? false
     }
 
-    func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil, leaving: Set<Int> = []) -> CloseStakes? {
-        guard let workspace = workspace(of: id), let tab = owner.controller(id) else { return nil }
+    func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil, leaving: Set<Int> = []) -> ListedCloseStakes? {
+        guard workspace(of: id) != nil, let tab = owner.controller(id) else { return nil }
         let children = childStakes(closing: [id], sparingWorkOf: spared, leaving: leaving)
-        let closesWindow = workspace.tabIDs.count == 1 && owner.holdsOneWorkspace || children.closesWindow
         let busy = tab.paneHandles.filter {
             $0.surface?.isBusy == true && $0.token != spared && !leaving.contains($0.token)
         }
         let whole = spared == nil && leaving.isEmpty
         let running = whole ? isRunning(tab: id) : !busy.isEmpty || owner.floats.hasBusyInScope(id)
-        return CloseStakes(
-            closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
-            isRunning: running || children.isRunning,
+        return ListedCloseStakes(
+            stakes: children.stakes(isRunning: running),
             panes: busy.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
                 + children.listings,
             floats: owner.floats.runningTitles(scope: id) + children.floatTitles
-                + (closesWindow ? owner.floats.runningTitles(scope: nil) : []))
+                + (children.closesWindow ? owner.floats.runningTitles(scope: nil) : []))
     }
 
-    func closeStakes(workspace id: WorkspaceID) -> CloseStakes? {
+    func closeStakes(workspace id: WorkspaceID) -> ListedCloseStakes? {
         guard let workspace = workspace(id: id) else { return nil }
         let children = childStakes(closing: Set(workspace.tabIDs))
-        let closesWindow = owner.holdsOneWorkspace || children.closesWindow
         let tabs = workspace.tabIDs.compactMap(workspace.controller)
-        return CloseStakes(
-            closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
-            isRunning: isRunning(workspace: workspace) || children.isRunning,
+        return ListedCloseStakes(
+            stakes: children.stakes(isRunning: isRunning(workspace: workspace)),
             panes: tabs.flatMap { tab in
                 tab.paneHandles.filter { $0.surface?.isBusy == true }.map {
                     listing(of: $0, tabNamed: tab.pinnedTitle != nil)
@@ -242,22 +251,21 @@ final class WindowControlCoordinator {
             }
                 + children.listings,
             floats: workspace.tabIDs.flatMap { owner.floats.runningTitles(scope: $0) } + children.floatTitles
-                + (closesWindow ? owner.floats.runningTitles(scope: nil) : []))
+                + (children.closesWindow ? owner.floats.runningTitles(scope: nil) : []))
     }
 
-    func closeStakes(closingTabOf tab: TabID) -> CloseStakes? {
+    func closeStakes(closingTabOf tab: TabID) -> ListedCloseStakes? {
         owner.controller(tab)?.isSinglePane == true ? closeStakes(tab: tab) : nil
     }
 
-    func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> CloseStakes? {
+    func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> ListedCloseStakes? {
         guard let c = owner.controller(tab) else { return nil }
         let spared = closedByItsParent ? pane.token : nil
         if c.isSinglePane, pane.location == .tree { return closeStakes(tab: tab, sparingWorkOf: spared) }
         let busy = !closedByItsParent && pane.surface?.isBusy == true
         let children = childStakes(closing: [], panes: [pane.token], sparingWorkOf: spared)
-        return CloseStakes(
-            closesWindow: children.closesWindow, closesOtherWindows: children.otherWindows.count,
-            isRunning: busy || children.isRunning,
+        return ListedCloseStakes(
+            stakes: children.stakes(isRunning: busy),
             panes: (busy ? [listing(of: pane, in: tab)] : [])
                 + children.listings,
             floats: children.floatTitles + (children.closesWindow ? owner.floats.runningTitles(scope: nil) : []))
@@ -271,7 +279,7 @@ final class WindowControlCoordinator {
     func childStakes(
         closing tabs: Set<TabID>, panes: Set<Int> = [], sparingWorkOf spared: Int? = nil, leaving: Set<Int> = []
     ) -> ChildStakes {
-        let closing = Set(tabs.map { FamilyStakes.Tab(window: owner.windowID, tab: $0) })
+        let closing = Set(tabs.map { FamilyTab(window: Int64(owner.windowID), tab: Int64($0.raw)) })
         return ChildStakes.compute(
             windows: familyWindows, owner: owner, closing: closing, panes: panes, sparingWorkOf: spared,
             leaving: leaving)
@@ -281,7 +289,7 @@ final class WindowControlCoordinator {
     private func removalStakes(atPath path: URL) -> ChildStakes {
         let closing = familyWindows.flatMap { window in
             window.controlCoordinator.tabsClosing(atPath: path).map {
-                FamilyStakes.Tab(window: window.windowID, tab: $0)
+                FamilyTab(window: Int64(window.windowID), tab: Int64($0.raw))
             }
         }
         return ChildStakes.compute(
@@ -294,15 +302,14 @@ final class WindowControlCoordinator {
         guard !owner.didTearDown else { return }
         DispatchQueue.main.async { [weak owner] in
             guard let owner, !owner.didTearDown else { return }
-            let floats = owner.controlCoordinator.familyWindows.flatMap { window in
-                window.controlCoordinator.floatPanes().map {
-                    (scope: (window: window, tab: $0.tab), token: $0.pane.token, parent: $0.pane.record.parent)
-                }
+            let control = owner.controlCoordinator
+            let floats = control.familyWindows.flatMap { window in
+                window.controlCoordinator.floatPanes().map { (window: window, tab: $0.tab, token: $0.pane.token) }
             }
-            for orphan in AgentLineage.floatsOutlivingAgents(
-                floats: floats, pane: owner.controlCoordinator.lineagePane(token:))
-            {
-                orphan.scope.window.removePane(orphan.token, in: orphan.scope.tab, by: .agent)
+            let orphans = floatsOutlivingExitedAgents(
+                floats: floats.map { Int64($0.token) }, panes: control.lineage())
+            for float in floats where orphans.contains(Int64(float.token)) {
+                float.window.removePane(float.token, in: float.tab, by: .agent)
             }
         }
     }
@@ -449,11 +456,11 @@ final class WindowControlCoordinator {
                 of: parents, isLive: NavRegistry.shared.isLive(token:), panes: control.pages().map(\.page))
             let held = terminals ? control.tabs.flatMap { control.panes(in: $0.id, of: $0.tab) } : []
             let panes = Self.closingChildTokens(of: parents, isLive: NavRegistry.shared.isLive(token:), panes: held)
-            let floats = terminals ? control.floatPanes().map { ($0.pane.token, $0.pane.record.parent) } : []
+            let floats = terminals ? control.floatPanes().map { Int64($0.pane.token) } : []
             let ended = parents.filter { !NavRegistry.shared.isLive(token: $0) }
-            let losingAgents = AgentLineage.floatsLosingAgents(
-                floats: floats, closing: ended, pane: control.lineagePane(token:))
-            for token in pages + panes + losingAgents { control.closeChild(token) }
+            let losingAgents = floatsLosingClosedAgents(
+                floats: floats, closing: ended.map(Int64.init), panes: control.lineage())
+            for token in pages + panes + losingAgents.map(Int.init) { control.closeChild(token) }
         }
     }
 
@@ -502,18 +509,19 @@ final class WindowControlCoordinator {
     // A tool float is no pane, so it has no children and its own program is all a close can stop.
     func confirmEnding(_ surface: TerminalSurface?, over picker: PaletteOverlay? = nil, end: @escaping () -> Void) {
         guard let surface, surface.isBusy else { return end() }
-        let prompt = CloseWarning.prompt(
-            closing: .float(running: surface.programInFront))
+        let prompt = CloseWarning.prompt(closing: .float(running: surface.programInFront))
         if let picker { return picker.presentConfirm(prompt, onConfirm: end) }
         owner.forms.presentConfirm(prompt, onConfirm: end)
     }
 
-    func closeStakes(atPath path: URL) -> CloseStakes {
+    func closeStakes(atPath path: URL) -> ListedCloseStakes {
         let tabs = tabsClosing(atPath: path)
         let children = removalStakes(atPath: path)
         let closesWindow = closedByRemoval(atPath: path).thisWindow || children.closesWindow
-        return CloseStakes(
-            closesWindow: closesWindow, isRunning: tabs.contains(where: isRunning(tab:)) || children.isRunning,
+        return ListedCloseStakes(
+            stakes: CloseStakes(
+                closesWindow: closesWindow, closesOtherWindows: 0,
+                isRunning: tabs.contains(where: isRunning(tab:)) || children.isRunning),
             panes: tabs.flatMap { tab in
                 (owner.controller(tab)?.paneHandles ?? []).filter { $0.surface?.isBusy == true }.map {
                     listing(of: $0, in: tab)
@@ -530,14 +538,7 @@ final class WindowControlCoordinator {
                 stopsOutsideServer: busy.contains { !server.serves($0) },
                 keepsPrograms: busy.contains(where: server.serves))
         }
-        let children = childStakes(closing: Set(owner.allTabIDs))
-        guard windowIsRunning || children.isRunning || children.hasCascaded || !children.otherWindows.isEmpty
-        else { return nil }
-        return CloseWarning.prompt(
-            closing: .window(running: windowIsRunning),
-            naming: runningNamesInWindow() + children.names(outside: owner),
-            alsoClosing: children.cascadedNames,
-            closingOtherWindows: children.otherWindows.count)
+        return childStakes(closing: Set(owner.allTabIDs)).windowPrompt(closing: owner)
     }
 
     var windowIsRunning: Bool {

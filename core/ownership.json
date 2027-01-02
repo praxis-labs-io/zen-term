@@ -209,27 +209,7 @@
       "rule": "Pane families and what a close stops",
       "core": "close_stakes",
       "state": "pending",
-      "mac": {
-        "apps/macos/Sources/ZenTerm/App/CloseWarning.swift": [
-          "stopsOutsideServer",
-          "closeKeepingServerPanes"
-        ],
-        "apps/macos/Sources/ZenTerm/App/FamilyStakes.swift": [
-          "FamilyStakes"
-        ],
-        "apps/macos/Sources/ZenTerm/App/AgentLineage.swift": [
-          "AgentLineage"
-        ],
-        "apps/macos/Sources/ZenTerm/Features/Panes/PaneRecord.swift": [
-          "PaneRecord"
-        ],
-        "apps/macos/Sources/ZenTerm/App/LastPaneMove.swift": [
-          "LastPaneMove"
-        ],
-        "apps/macos/Sources/ZenTerm/App/CloseStakes.swift": [
-          "CloseStakes"
-        ]
-      },
+      "mac": {},
       "linux": {
         "apps/linux/crates/zenterm-linux/src/features/agents/lineage.rs": [
           "Lineage",
@@ -663,6 +643,9 @@
         "apps/macos/Sources/TerminalKit/TerminalServer.swift": [
           "attachRefusalEndedForGood",
           "confirmsEnd"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Panes/PaneRecord.swift": [
+          "PaneRecord"
         ]
       },
       "linux": {
@@ -1316,14 +1299,7 @@
       "rule": "What ending a program also stops, and how the warning says it",
       "core": "close_stakes",
       "state": "pending",
-      "mac": {
-        "apps/macos/Sources/ZenTerm/App/CloseWarning.swift": [
-          "message"
-        ],
-        "apps/macos/Sources/ZenTerm/App/FamilyStakes.swift": [
-          "FamilyStakes"
-        ]
-      },
+      "mac": {},
       "linux": {},
       "bridge": {
         "bridge/row-actions.mjs": [
