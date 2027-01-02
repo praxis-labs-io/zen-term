@@ -80,7 +80,7 @@ All four fields are in rows. `shift` is negative past the top and above 0 past t
 
 | Part | Place |
 | --- | --- |
-| The position, the shifted drawing and hit tests | Ghostty. Two patches in the prototype, or two commits once the [Ghostty fork](house-move.md#step-5-the-ghostty-fork) exists |
+| The position, the shifted drawing and hit tests | Ghostty. The prototype has them as two patches, and no build applies patches now, so each becomes a commit in [`zen-ghostty`](https://github.com/praxis-labs-io/zen-ghostty) |
 | `ScrollPhysics`, the curves as pure math | `TerminalKit`, with unit tests |
 | `ScrollbackScroller`, which turns events into positions | `TerminalKit` |
 | The cursor trail and the scroll mode cursor, which follow the shift | `ZenTerm`, through `TerminalCursor` and `cellMetrics` |
@@ -98,7 +98,7 @@ All four fields are in rows. `shift` is negative past the top and above 0 past t
 **Unknown:**
 
 - Frame rate on a 120 Hz display.
-- Whether the Linux shader changes compile, or the patch applies beside the Linux app's own.
+- Whether the Linux shader changes compile, or the change works beside the one that hands frames to the Linux app.
 - How an image looks when its first row is the half-shown one.
 - How scroll mode and the cursor trail look while the text moves. Both were changed to follow it, and nobody has checked them on screen.
 
@@ -113,7 +113,7 @@ All four fields are in rows. `shift` is negative past the top and above 0 past t
 
 ### 1. Keep the movement Ghostty drops
 
-Take `ghostty-scroll-remainder.patch` from the prototype, `394c8b2f4`. It changes how far every whole-row scroll moves, on the Mac and on Linux. Offer the fix to Ghostty, if Drew agrees.
+Take `ghostty-scroll-remainder.patch` from the prototype, `394c8b2f4`, and make it a commit in `zen-ghostty`. It changes how far every whole-row scroll moves, on the Mac and on Linux. Offer the fix to Ghostty, if Drew agrees.
 
 Done when:
 
@@ -157,5 +157,5 @@ Done when:
 
 ## Risks
 
-- **The drawing change is the cost.** It is a 444-line patch across Ghostty's renderer and shaders, and it has to apply after the cursor patch. A Ghostty upgrade may break it. If Ghostty ships its own pixel scrolling, drop ours.
+- **The drawing change is the cost.** It is a 444-line change across Ghostty's renderer and shaders, and it builds on the cursor change. A Ghostty upgrade may break it. If Ghostty ships its own pixel scrolling, drop ours.
 - **AppKit's feel may change.** The constants are a copy from macOS 27 and will not follow.

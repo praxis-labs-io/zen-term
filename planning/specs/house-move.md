@@ -95,10 +95,10 @@ Both apps sort their code by feature. The Mac has `Agents`, `Machines`, `Palette
 
 ## Step 5: The Ghostty fork
 
-ZenTerm changes Ghostty through patch files that each build applies. There are 10: 8 in `patches/`, 1 in the Linux app and 1 in `zen-server`. Each one becomes a commit in a thin fork, and every build pins that fork.
+ZenTerm changed Ghostty through 10 patch files that each build applied. Each one is now a commit in [`zen-ghostty`](https://github.com/praxis-labs-io/zen-ghostty), and the Mac app, the Linux app and the server pin the same commit of it.
 
 - **It gets its own short plan first.** The plan settles where the fork lives, how we merge a new Ghostty into it, and how a change to it gets reviewed.
-- **It comes before the docs** because the docs step writes the Ghostty guide. Written earlier, the guide would describe patches that are about to go.
+- **It comes before the docs** because the docs step writes the Ghostty guide. Written earlier, the guide would have described patches.
 - **It comes after matching names** because both change how the Linux app builds.
 - **It changes two repos.** `zen-server` and this one each move to the fork in their own pull request.
 - **The plan covers the Linux server build too.** Today every Mac that rebuilds the server also builds its Linux copies, which only an app that sets up Linux machines needs. With the patches gone, the server's own CI may build them once per version for a Mac to download.
