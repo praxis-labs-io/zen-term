@@ -85,7 +85,6 @@ Designs: the Final row of the agent-work page on [ZenTerm Designs](https://claud
 - `Record.init?` drops a record with no name or parent (`LayoutDocument.swift:90`). Include `work` in that guard.
 - A record change does not write the layout (`TabController.swift:449`). A work change must, coalesced.
 - Restore clears the record of a pane whose program is gone (`LayoutRestore.swift:200`). Links go with it, which matches the lifetime rule.
-- An indeterminate OSC 9;4 from any pane marks it as an agent (`WindowController.swift:4263`). This must be fixed before run panes surface 9;4.
 - `--output` is refused without `--wait` (`ControlResponder+Run.swift:12`). Servers need it as the ready needle.
 - `LaunchedPaneExits` is in memory and keeps 64. A finished run must be copied onto the caller's record at exit.
 - The installed app's PATH has no gh, so gh exits 127. A signed-out gh exits 4.
@@ -231,13 +230,11 @@ In v1 only the agent reads the output reliably. It reports, and ZenTerm shows.
 - Depends on: 2, 14
 - Done when: `zen work progress` updates the latest run in place with counts, failure names and warnings. The card shows them.
 
-### 16. Route a run pane's 9;4 progress to its work, and stop it marking the pane an agent
-
-Today a test pane that sends 9;4 shows up as a fake agent. Fix that before run progress shows anywhere.
+### 16. Route a run pane's 9;4 progress to its work
 
 - Boards: [test run, state by state](https://claude.ai/artifact/GJiTtwXDjTu1qw9cWFoTo5#artboard-agent-work-F8Tests), [build, state by state](https://claude.ai/artifact/GJiTtwXDjTu1qw9cWFoTo5#artboard-agent-work-F11Build)
 - Depends on: 1
-- Done when: A test proves the misidentification on today's code. After the fix, 9;4 from a run pane updates its work and never marks the pane an agent.
+- Done when: 9;4 from a run pane updates its work.
 
 ### 17. Builds: keep the outcome, show the rows and readout, and replace the completion card with Build Failed
 
