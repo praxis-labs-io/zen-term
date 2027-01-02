@@ -7,7 +7,6 @@ build="$root/.build/linux-ghostty"
 source_tree="$build/ghostty-source"
 prefix="$build/ghostty-prefix"
 stamp="$prefix/zenterm-linux-ghostty-inputs"
-linux_patch=apps/linux/patches/ghostty-linux-embedded-frame.patch
 pin="$(git rev-parse HEAD:vendor/ghostty)"
 if (( $# > 1 )) || [[ $# == 1 && $1 != --force ]]; then
     echo 'usage: bin/build-linux-ghostty [--force]' >&2
@@ -18,7 +17,7 @@ exec 9>"$build/build.lock"
 flock 9
 inputs=$({
     echo "$pin"
-    sha256sum bin/build-linux-ghostty bin/lib/ghostty-patches.sh patches/ghostty-*.patch "$linux_patch"
+    sha256sum bin/build-linux-ghostty
 } | sha256sum | cut -d' ' -f1)
 if [[ $# == 0 && -f "$stamp" && $(<"$stamp") == "$inputs" && -f "$prefix/lib/libghostty.so" && -f "$prefix/include/ghostty.h" ]]; then
     echo "Linux Ghostty is up to date ($pin)"
@@ -66,17 +65,10 @@ if [[ "$(git -C "$source_tree" rev-parse --verify HEAD 2>/dev/null || true)" != 
     git -C "$source_tree" checkout --quiet --detach "$pin"
 fi
 
-source "$root/bin/lib/ghostty-patches.sh"
-apply_ghostty_patches "$source_tree"
-
-printf '▸ applying %s\n' "$linux_patch"
-git -C "$source_tree" apply "$root/$linux_patch"
-GHOSTTY_PATCHES+=("$root/$linux_patch")
-
 printf 'Building Ghostty %s with Zig %s\n' "$pin" "$zig_version"
 cd "$source_tree"
 ZIG_GLOBAL_CACHE_DIR="$build/zig-global-cache" ZIG_LOCAL_CACHE_DIR="$build/zig-local-cache" \
-    "$zig" build -j"${JOBS:-4}" --prefix "$prefix" \
+    "$zig" build -j"${JOBS:-4}" --prefix "$prefix" -Dversion-string=1.4.0 \
     -Dapp-runtime=none -Demit-macos-app=false -Di18n=false -Doptimize=ReleaseFast -fsys=fontconfig
 
 # The installed filename differs from the ELF SONAME used by the loader.

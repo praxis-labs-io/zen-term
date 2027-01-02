@@ -16,8 +16,6 @@ function checkout(name) {
   const dir = join(root, name);
   const files = {
     'bin/build-zenterm-core': '#!/bin/sh\n',
-    'bin/build-ghosttykit': '#!/bin/sh\n',
-    'bin/lib/ghostty-patches.sh': '# patches\n',
     'bin/lib/zenterm-core.sh': '# core\n',
     'mise.toml': '[tools]\n',
     'core/Cargo.toml': '[workspace]\n',
@@ -77,12 +75,4 @@ test('a ZenTermCore whose Rust sources moved is neither verified nor stamped', (
     assert.match(stderr, /core\/crates/);
   }
   assert.match(stamp(copy, 'verify', 'zenterm-core').stderr, /cannot read every input of ZenTermCore/);
-});
-
-test('a GhosttyKit built with no patches is not stamped', () => {
-  const copy = checkout('worktrees/no-patches');
-  mkdirSync(join(copy, 'Frameworks/GhosttyKit.xcframework'), { recursive: true });
-  const { status, stderr } = stamp(copy, 'write', 'ghosttykit');
-  assert.equal(status, 1);
-  assert.match(stderr, /patches\/ghostty-\*\.patch/);
 });

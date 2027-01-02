@@ -545,7 +545,7 @@ jobs:
             .build/linux-ghostty/ghostty-prefix/include
             .build/linux-ghostty/ghostty-prefix/lib/*.so
             .build/linux-ghostty/ghostty-prefix/zenterm-linux-ghostty-inputs
-          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch', 'apps/linux/patches/*.patch') }}
+          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty') }}
       - run: bin/build-linux-ghostty
       - run: cargo test --locked --manifest-path apps/linux/Cargo.toml
       - run: cargo build --locked --manifest-path apps/linux/Cargo.toml

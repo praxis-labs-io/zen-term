@@ -156,7 +156,7 @@ test('linting a named file does not need the folders of a whole-tree run', () =>
 });
 
 test('a Linux zen input that no longer exists fails, so a change to its new place is not skipped', () => {
-  assertFails(run(fixture(), 'bin/ci-linux-zen-paths', 'HEAD'), 'patches/');
+  assertFails(run(fixture(), 'bin/ci-linux-zen-paths', 'HEAD'), 'vendor/ghostty');
   const { status, stdout, stderr } = run(repo, 'bin/ci-linux-zen-paths', 'HEAD');
   assert.equal(status, 0, stderr);
   assert.equal(stdout, 'false\n');

@@ -15,9 +15,8 @@ runs:
     # The GhosttyKit binaryTarget is linked unconditionally, so `swift build`
     # needs the xcframework, and the staged runtime resources are a declared SwiftPM
     # resource. Both are gitignored and built from the pinned vendor/ghostty
-    # submodule, the same model as ghostty's own CI. The key is the ghostty pin, the
-    # zen-server pin that names its ghostty patch, and the build inputs, so only a change
-    # to them triggers the slow Zig/Metal rebuild.
+    # submodule, the same model as ghostty's own CI. The key is the ghostty pin
+    # and the build script, so only a change to them triggers the slow Zig/Metal rebuild.
     - name: Resolve ghostty pin
       id: pin
       shell: bash
@@ -32,7 +31,7 @@ runs:
         path: |
           Frameworks/GhosttyKit.xcframework
           apps/macos/Sources/TerminalKit/Resources/ghostty-resources
-        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ steps.pin.outputs.server }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
+        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit') }}
 
     - name: Build GhosttyKit (cache miss only)
       if: steps.ghosttykit.outputs.cache-hit != 'true'
@@ -68,7 +67,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: Server
-        key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'bin/build-ghosttykit', 'mise.toml', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
+        key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'bin/build-ghosttykit', 'mise.toml') }}
 
     - name: Install mise (cache miss only)
       if: steps.core.outputs.cache-hit != 'true' || (inputs.server == 'true' && steps.server.outputs.cache-hit != 'true')

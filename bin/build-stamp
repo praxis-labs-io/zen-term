@@ -25,14 +25,13 @@ digest() {
     for f in "$@"; do printf '%s\n' "$f"; cat "$f" || exit 1; done | shasum -a 256 | cut -d' ' -f1
 }
 
-# The same inputs as CI's cache keys. GhosttyKit's patch from zen-server counts by the pin, as a worktree may not have that submodule checked out.
+# The same inputs as CI's cache keys.
 fingerprint() {
     case "$1" in
         ghosttykit)
-            local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch) input_digest
-            input_digest="$(digest "${inputs[@]}")" || return 1
-            printf 'ghostty %s\nzen-server %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" \
-                "$(git rev-parse HEAD:vendor/zen-server)" "$input_digest"
+            local input_digest
+            input_digest="$(digest bin/build-ghosttykit)" || return 1
+            printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$input_digest"
             ;;
         zenterm-core)
             local inputs=(bin/build-zenterm-core bin/lib/zenterm-core.sh mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)
@@ -46,7 +45,7 @@ fingerprint() {
             printf 'inputs %s\nswift %s\n' "$input_digest" "$swift_digest"
             ;;
         zenterm-server)
-            local inputs=(bin/build-zenterm-server bin/build-ghosttykit mise.toml bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
+            local inputs=(bin/build-zenterm-server bin/build-ghosttykit mise.toml)
             local payload_files=() arch input_digest payload_digest
             input_digest="$(digest "${inputs[@]}")" || return 1
             for arch in "${LINUX_ARCHES[@]}"; do
