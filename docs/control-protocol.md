@@ -177,7 +177,7 @@ A field is absent when it has no value.
 | `cwd` | its folder, when known |
 | `busy` | whether a program is running in it |
 | `process` | the foreground program. `pid` is its process group on the terminal's machine, and `program` the name it was run as |
-| `agent` | for a pane that runs an agent. `state` is `working`, `waiting` or `idle` |
+| `agent` | for a pane that runs an agent. `state` is `working`, `waiting` or `idle`. On the Mac, an agent with only background commands left is `waiting` or `idle` while `agent.status` still says `working` |
 | `agent.status` | the agent's own OSC 7501 word: `idle`, `working`, `done`, `blocked` or `error`. `kind` joins `blocked`: `permission`, `question` or `auth`. `msg` and `title` are the report's text |
 | `drawer` | `bottom` or `right`. A drawer is listed from its first opening until it closes |
 | `float` | `true` for a pane its tab shows in a float. It closes with its tab, its parent, and the agent above it |

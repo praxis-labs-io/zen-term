@@ -72,7 +72,7 @@ struct UnseenTurnEndsTests {
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
 
         fixture.serverHolds(turnUnseen: false)
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.seenElsewhere == 0, "nothing was showing to take down")
@@ -81,7 +81,7 @@ struct UnseenTurnEndsTests {
     @Test func aMarkRestoredAtRelaunch_isAnsweredFromElsewhereToo() {
         let fixture = Fixture()
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
         #expect(fixture.isWaiting)
 
         fixture.serverHolds(turnUnseen: false)
@@ -128,23 +128,21 @@ struct UnseenTurnEndsTests {
     }
 
     @Test func aMarkedPane_waitsAgainOnceItsAgentReportsRest() {
-        for state in [TerminalProgramStatus.State.idle, .done] {
-            let fixture = Fixture()
+        let fixture = Fixture()
 
-            fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
-            #expect(!fixture.isWaiting, "a label alone does not say the agent is still at rest")
-            fixture.turnEnds.reported(fixture.pane, state)
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        #expect(!fixture.isWaiting, "a label alone does not say the agent is still at rest")
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
-            #expect(fixture.isWaiting)
-            #expect(fixture.store.state(tab: TabID(1)) == .waiting)
-            #expect(fixture.written.isEmpty, "the terminal already carries the label")
-        }
+        #expect(fixture.isWaiting)
+        #expect(fixture.store.state(tab: TabID(1)) == .waiting)
+        #expect(fixture.written.isEmpty, "the terminal already carries the label")
     }
 
     @Test func aReportBeforeTheLabels_restoresTheSame() {
         let fixture = Fixture()
 
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
         #expect(!fixture.isWaiting)
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
 
@@ -155,20 +153,20 @@ struct UnseenTurnEndsTests {
         let fixture = Fixture()
 
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: false)
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.written.isEmpty)
     }
 
     @Test func anAgentThatMovedOn_dropsTheMarkAndItsLabel() {
-        for state in [TerminalProgramStatus.State.working, .blocked(nil), .failed] {
+        for state in [AgentSignalState.working, .blocked] {
             for labelsFirst in [true, false] {
                 let fixture = Fixture()
 
                 if labelsFirst { fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true) }
                 fixture.turnEnds.reported(fixture.pane, state)
-                fixture.turnEnds.reported(fixture.pane, .done)
+                fixture.turnEnds.reported(fixture.pane, .idle)
                 if !labelsFirst { fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true) }
 
                 #expect(!fixture.isWaiting, "\(state), labels first: \(labelsFirst)")
@@ -182,7 +180,7 @@ struct UnseenTurnEndsTests {
         fixture.isSeen = true
 
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.written == [false])
@@ -195,7 +193,7 @@ struct UnseenTurnEndsTests {
         fixture.isSeen = true
         fixture.turnEnds.answerPanesInView()
         fixture.isSeen = false
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.written == [false])
@@ -207,7 +205,7 @@ struct UnseenTurnEndsTests {
 
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
         fixture.isSeen = false
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.written == [false])
@@ -218,7 +216,7 @@ struct UnseenTurnEndsTests {
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
 
         fixture.turnEnds.answerPanesInView()
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(fixture.isWaiting)
     }
@@ -226,12 +224,12 @@ struct UnseenTurnEndsTests {
     @Test func labelsDeliveredAgain_neverBringBackAnAnsweredTurnEnd() {
         let fixture = Fixture()
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
         fixture.store.markSeen(fixture.pane)
         #expect(fixture.written == [false])
 
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
-        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.turnEnds.reported(fixture.pane, .idle)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.written == [false])

@@ -64,9 +64,10 @@ final class WindowAttentionCoordinator {
         renderAgents()
     }
 
+    // A relaunched pane can hear its agent's report before the label that names its parent.
     func recordLoaded(_ surface: SurfaceID, _ record: PaneRecord) {
         unseenTurnEnds.labelsLoaded(surface, turnUnseen: record.turnUnseen)
-        renderAgents()
+        if !deriveAgentState(surface) { renderAgents() }
     }
 
     func dropAgent(_ surface: SurfaceID) {
@@ -86,7 +87,7 @@ final class WindowAttentionCoordinator {
     func registeredTab(for surface: SurfaceID) -> TabID? { attention.tab(of: surface) }
     func move(_ surface: SurfaceID, to tab: TabID) { attention.move(surface, to: tab) }
 
-    var workingAgents: Set<SurfaceID> { attention.working }
+    var workingAgents: Set<SurfaceID> { attention.working.union(agentStates.reportingWork.filter(runsAgent)) }
 
     func runsAgent(_ surface: SurfaceID) -> Bool { agents.live(surface) != nil }
 
@@ -401,10 +402,9 @@ final class WindowAttentionCoordinator {
             let moved = coordinator.deriveAgentState(surface)
             if let status {
                 coordinator.agents.setMessage(surface, status.message)
-                coordinator.unseenTurnEnds.reported(surface, status.state)
+                coordinator.unseenTurnEnds.reported(surface, coordinator.agentStates.state(of: surface))
             }
-            let step = AgentStatusStep(previous: previous, status: status)
-            if !moved, step.asksAgain { coordinator.raiseAsk(surface) }
+            if !moved, AgentStatusStep(previous: previous, status: status).asksAgain { coordinator.raiseAsk(surface) }
             coordinator.renderAgents()
         }
     }
@@ -412,7 +412,7 @@ final class WindowAttentionCoordinator {
     @discardableResult
     private func deriveAgentState(_ surface: SurfaceID) -> Bool {
         guard let agent = agents.agents[surface] else { return false }
-        let outcome = agentStates.outcome(of: surface, agentName: agent.name)
+        let outcome = agentStates.outcome(of: surface, agentName: agent.name, hasParent: hasParent(surface))
         let wasHolding = agentStates.isHoldingIdle(surface)
         let wasBlocked = agentStates.state(of: surface) == .blocked
         guard let next = agentStates.publish(surface, outcome) else {
@@ -665,9 +665,8 @@ final class WindowAttentionCoordinator {
     }
 
     // Unlisted too: a pane with no agent above it can gain one later, and must not return as live.
-    private func isProcessPane(_ surface: SurfaceID) -> Bool {
-        agents.agents[surface] == nil && panesBySurface()[surface]?.record.parent != nil
-    }
+    private func isProcessPane(_ surface: SurfaceID) -> Bool { agents.agents[surface] == nil && hasParent(surface) }
+    private func hasParent(_ surface: SurfaceID) -> Bool { panesBySurface()[surface]?.record.parent != nil }
 
     private func processFinished(_ surface: SurfaceID) {
         exitedProcesses.insert(surface)
@@ -712,6 +711,7 @@ final class WindowAttentionCoordinator {
         owner.sidebar.markShownAgent(shownSurface)
         (owner.modal?.overlay as? AgentPickerOverlay)?.show(items, machines: owner.machineNames, onScreen: shownSurface)
         renderTabChips(agents: items)
+        owner.onWorkingAgentsChanged?()
     }
 
     func agentItems() -> [SidebarAgentItem] {
