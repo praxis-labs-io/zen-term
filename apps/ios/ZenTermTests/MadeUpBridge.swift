@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-@testable import Companion
+@testable import ZenTerm
 
 /// A stand-in that proves itself as the bridge does, until another program takes its port. It sends the bridge's `nosniff`
 /// too, without which iOS holds a short answer back to guess its type.

@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 import UIKit
 
-@testable import Companion
+@testable import ZenTerm
 
 @MainActor @Suite struct OpenTerminalTests {
     private let terminal = OpenTerminal(address: "t1")

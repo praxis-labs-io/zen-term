@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 import UIKit
 
-@testable import Companion
+@testable import ZenTerm
 
 /// The keychain and the name Apple gave are the app's own, so these run one after the other and leave none behind.
 @MainActor @Suite(.serialized) final class DisconnectTests {

@@ -3,7 +3,7 @@
 A SwiftUI app for people who use ZenTerm on a Mac. It lists the agents and programs ZenTerm runs, alerts you when an agent
 needs you, and lets you answer. It talks to the [bridge](../../bridge/README.md), which runs on the Mac.
 
-It is ZenTerm on the Home Screen, and Companion in the code. It is not in the App Store.
+It is not in the App Store.
 
 ## Run it in the simulator
 
@@ -14,8 +14,8 @@ cd apps/ios
 node make-assets.mjs            # copies the app icon and the program icons into the app. Run it again when they change
 node made-up-bridge.mjs         # in another pane. Made-up agents that react to an answer. Add `4184 light` for a light theme
 xcrun simctl boot "iPhone 17"   # add `open -a Simulator` to see it
-xcodebuild build -scheme Companion -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build
-xcrun simctl install booted .build/Build/Products/Debug-iphonesimulator/Companion.app
+xcodebuild build -scheme ZenTerm -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build
+xcrun simctl install booted .build/Build/Products/Debug-iphonesimulator/ZenTerm.app
 xcrun simctl launch booted com.drucial.ZenTerm.companion
 ```
 
@@ -29,16 +29,16 @@ To see a change, build, install and launch again. `xcrun simctl io booted screen
 
 ## Test it
 
-`CompanionTests` tests the app's own rules against a stand-in for the bridge, and for another program on its port.
-`CompanionUITests` drives the app against the made-up bridge. An answer changes a made-up agent, so start that bridge again
+`ZenTermTests` tests the app's own rules against a stand-in for the bridge, and for another program on its port.
+`ZenTermUITests` drives the app against the made-up bridge. An answer changes a made-up agent, so start that bridge again
 before each run. It also runs another program on the next port, and on its own port while it is away. `ConnectionTests`
 starts without a code. The code outlives the app, so reset the simulator's keychain first.
 
 ```sh
 xcrun simctl keychain booted reset
 TEST_RUNNER_COMPANION_CODE='{"address":"http://localhost:4184","token":"x"}' \
-  xcodebuild test -scheme Companion -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build \
-  -skip-testing:CompanionUITests/AlertTests -skip-testing:CompanionUITests/HiddenAlertTests
+  xcodebuild test -scheme ZenTerm -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build \
+  -skip-testing:ZenTermUITests/AlertTests -skip-testing:ZenTermUITests/HiddenAlertTests
 ```
 
 iOS asks about alerts once for each install. Run `AlertTests` and `HiddenAlertTests` each by itself after
@@ -74,6 +74,6 @@ with a newer bridge.
 - **A message can be spoken.** The phone writes it down itself, and no sound leaves it. A phone without that recognition shows no
   microphone.
 
-`Companion.swift` holds what the app knows, `Bridge.swift` asks the bridge over `BridgeLine.swift`, and `KeptBridge.swift` keeps
+`AppModel.swift` holds what the app knows, `Bridge.swift` asks the bridge over `BridgeLine.swift`, and `KeptBridge.swift` keeps
 the code in the keychain. `ListScreen.swift` and `AgentScreen.swift` draw. `OpenTerminal.swift` holds one terminal and runs
 one action on it at a time. `GridView.swift` draws a full-screen program, and `ZoomView.swift` zooms it.

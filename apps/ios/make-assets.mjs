@@ -3,7 +3,7 @@
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { ICON_MARKS } from "../../bridge/program-icons.mjs";
 
-const catalog = new URL("Companion/Assets.xcassets/", import.meta.url);
+const catalog = new URL("ZenTerm/Assets.xcassets/", import.meta.url);
 const appIcon = new URL("../macos/icon/zen-term-avatar-1024.png", import.meta.url);
 const resources = new URL("../macos/Sources/ZenTerm/Resources/", import.meta.url);
 const info = { author: "xcode", version: 1 };

@@ -1,6 +1,6 @@
 .build/
 Config/Local.xcconfig
-Companion/Assets.xcassets/
+ZenTerm/Assets.xcassets/
 xcuserdata/
 project.xcworkspace/
-!Companion.xcodeproj/
+!ZenTerm.xcodeproj/

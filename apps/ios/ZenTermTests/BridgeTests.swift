@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import Companion
+@testable import ZenTerm
 
 /// The route each call of `Bridge` asks. `everyRouteIsHere` holds this list to the source.
 private let routes: [(path: String, ask: @Sendable (Bridge) async throws -> Void)] = [
@@ -72,7 +72,7 @@ private let list = #"{"serverConnected":true,"theme":"dark","rows":[],"waiting":
     }
 
     @Test func everyRouteIsHere() throws {
-        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Companion")
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../ZenTerm")
         let sources = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
         let online = try sources.filter { file in
