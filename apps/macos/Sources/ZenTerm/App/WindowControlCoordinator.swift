@@ -67,7 +67,9 @@ final class WindowControlCoordinator {
         let tabs = workspace.tabIDs.compactMap { id -> ViewResult.Tab? in
             guard let tab = workspace.controller(id) else { return nil }
             owner.layOutUnmounted(tab)
-            let geometry = tab.geometry(shownFloat: owner.floats.shownPaneSurface)
+            let geometry = tab.geometry(
+                shownFloat: owner.floats.shownPaneSurface,
+                shownScratch: owner.floats.showsScratch(in: id) ? owner.floats.scratch(in: id) : nil)
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: owner.windowID, tab: id.raw), title: owner.title(of: id),
                 active: id == workspace.activeID,

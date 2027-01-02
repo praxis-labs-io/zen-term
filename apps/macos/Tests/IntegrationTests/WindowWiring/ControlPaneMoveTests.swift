@@ -228,9 +228,18 @@ final class ControlPaneMoveTests: WindowTestCase {
         ) { _ in }
     }
 
+    private func listedBounds(_ c: WindowController, _ pane: Int) throws -> ListResult.Bounds? {
+        var reply: ControlReply?
+        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+            to: ControlRequest(id: 1, cmd: .view, args: ControlArgs(pane: .token(pane)))
+        ) { reply = $0 }
+        return try XCTUnwrap(try XCTUnwrap(reply).get() as? ViewResult).pane?.bounds
+    }
+
     private func assertAPageOpensInScratch(of tab: TabID, in c: WindowController, besidePane pane: Int) throws {
         c.floats.toggle(.scratch)
         let shell = try XCTUnwrap(c.floats.scratch(in: tab))
+        XCTAssertNotNil(try listedBounds(c, shell.token), "a showing Scratch shell has no bounds")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 80, height: 20))
         c.window.contentView?.addSubview(field)
         XCTAssertTrue(c.window.makeFirstResponder(field))
@@ -245,7 +254,10 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(c.floats.showsScratch(in: tab), "a showing Scratch hid when its page opened")
         XCTAssertNil(c.floats.shownSurface, "the ended shell still shows")
 
+        XCTAssertNotNil(try listedBounds(c, opened.token), "a showing Scratch page has no bounds")
+
         c.floats.close()
+        XCTAssertNil(try listedBounds(c, opened.token), "a hidden Scratch kept its bounds")
         page.viewport = CGSize(width: 390, height: 844)
         openInScratch(c, pane, named: "second")
         let reused = try XCTUnwrap(c.floats.scratch(in: tab))
