@@ -14,8 +14,8 @@ const SERVER_DEFAULT_EXPIRY: i32 = -1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
-    /// The pane it opens when clicked. `None` tells something and opens nothing.
-    pub pane: Option<i64>,
+    /// The pane it opens when clicked.
+    pub pane: i64,
     pub summary: String,
     pub body: String,
 }
@@ -36,11 +36,7 @@ pub fn build_notify_params(replaces: u32, notice: &Notice, desktop_entry: &str) 
         "utilities-terminal",
         notice.summary.as_str(),
         notice.body.as_str(),
-        if notice.pane.is_some() {
-            vec!["default", "Open"]
-        } else {
-            vec![]
-        },
+        vec!["default", "Open"],
         hints,
         SERVER_DEFAULT_EXPIRY,
     )
@@ -196,9 +192,7 @@ impl NotificationSink for DesktopNotifier {
         let Some(link) = &self.0 else {
             return;
         };
-        let Some(pane) = notice.pane else {
-            return link.send(build_notify_params(0, notice, &link.desktop_entry), drop);
-        };
+        let pane = notice.pane;
         let (replaces, send) = link.ledger.borrow_mut().begin(pane);
         let weak = Rc::downgrade(link);
         let bus = link.bus.clone();
@@ -235,18 +229,12 @@ pub struct Recorder(pub RefCell<Vec<Sent>>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
     Notice(i64),
-    /// A notice that names no pane, by its message.
-    Told(String),
     Close(i64),
 }
 
 impl NotificationSink for Recorder {
     fn notify(&self, notice: &Notice) {
-        let sent = match notice.pane {
-            Some(pane) => Sent::Notice(pane),
-            None => Sent::Told(notice.body.clone()),
-        };
-        self.0.borrow_mut().push(sent)
+        self.0.borrow_mut().push(Sent::Notice(notice.pane))
     }
     fn close(&self, pane: i64) {
         self.0.borrow_mut().push(Sent::Close(pane))
@@ -266,8 +254,8 @@ mod tests {
     #[test]
     fn notify_parameters_match_the_desktop_specification() {
         let notice = Notice {
-            pane: Some(4),
-            summary: "claude: Waiting".into(),
+            pane: 4,
+            summary: "notes: fix login".into(),
             body: "Run the tests?".into(),
         };
         let params = build_notify_params(9, &notice, "dev.zenterm.Linux");
@@ -288,7 +276,7 @@ mod tests {
         assert_eq!(icon, "utilities-terminal");
         assert_eq!(
             (summary.as_str(), body.as_str()),
-            ("claude: Waiting", "Run the tests?")
+            ("notes: fix login", "Run the tests?")
         );
         assert_eq!(actions, ["default", "Open"]);
         assert_eq!(hints.len(), 2);
@@ -341,7 +329,7 @@ mod tests {
     fn recorder_keeps_the_order_sent() {
         let recorder = Recorder::default();
         recorder.notify(&Notice {
-            pane: Some(3),
+            pane: 3,
             summary: String::new(),
             body: String::new(),
         });

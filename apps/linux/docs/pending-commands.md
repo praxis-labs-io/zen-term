@@ -14,8 +14,7 @@ Commands the Mac has and the Linux app doesn't. This page holds the plan for eac
 | `AddMachine`, `MachineReconnect`, `MachineLogIn`, `MachineUpdate` | Waits for what each machine state offers. The cards to add and log in have no plan |
 | `SetFavorite` | Waits for the palette's command list |
 | `ClearPageHistory` | Comes with a list of recent pages in the address field. The app keeps no recent pages today |
-| `DismissToast`, `DismissAllToasts` | Comes with notices inside the app, the next change. Linux sends desktop notifications today |
-| `CreateWorktree`, `RemoveWorktree` | After the notices. The app refuses `worktree.open` and `worktree.close` from `zen` too |
+| `CreateWorktree`, `RemoveWorktree` | Next. The app refuses `worktree.open` and `worktree.close` from `zen` too |
 | `ToggleSearch`, `SearchNext`, `SearchPrevious`, `SearchSelection` | Waits for a find field. Ghostty does the searching on the Mac |
 | `CheckForUpdates` | Comes with [the release](../../../planning/specs/linux-release.md) |
 | `KeepAwake`, `KeepAwakeOff`, `KeepAwakeUntilAgentsFinish`, `KeepAwakeForOneHour`, `KeepAwakeDisplay` | No date. It will hold the desktop awake through `systemd-inhibit` or D-Bus |

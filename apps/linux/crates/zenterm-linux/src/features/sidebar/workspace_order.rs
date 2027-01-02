@@ -2,9 +2,11 @@
 
 use super::sidebar::MachineFilter;
 use crate::chrome::state::{Machine, Shell};
-use crate::features::machines::offline_gate::OfflineAction;
 use crate::sync::Reach;
-use zenterm_core::layout::Workspace;
+use zenterm_core::{
+    layout::Workspace,
+    notices::{Notice, NoticeVariant},
+};
 
 // The Mac's `MachineWorkspaces.unknownHome`, for a machine whose server reports no home.
 const UNKNOWN_HOME: &str = "/";
@@ -51,30 +53,11 @@ impl Section {
     }
 }
 
-/// Why a workspace did not open or a tool float did not show, in the Mac's words.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Refusal {
-    pub title: String,
-    pub message: String,
-    /// The offline machine's id and the change, when the offline gate refused it, which throttle its notice.
-    pub offline: Option<(String, OfflineAction)>,
-}
-
-impl Refusal {
-    fn newer_layout(machine: &str) -> Self {
-        Self {
-            title: "Workspace Not Opened".into(),
-            message: format!("Update ZenTerm to open workspaces on {machine}."),
-            offline: None,
-        }
-    }
-
-    fn not_connected(machine: &str) -> Self {
-        Self {
-            title: "Workspace Not Opened".into(),
-            message: format!("{machine} isn't connected."),
-            offline: None,
-        }
+fn not_opened(message: String) -> Notice {
+    Notice {
+        variant: NoticeVariant::Warning,
+        title: "Workspace Not Opened".into(),
+        message,
     }
 }
 
@@ -136,14 +119,16 @@ impl Shell {
         }
     }
 
-    fn refusal(&self, machine: Option<&str>) -> Option<Refusal> {
+    fn refusal(&self, machine: Option<&str>) -> Option<Notice> {
         let id = machine?;
         let listed = self.machines.iter().find(|l| l.machine.id == id);
         let name = self.machine(id).map_or(id, |m| m.name.as_str());
         match listed {
-            Some(listed) if listed.newer_layout => Some(Refusal::newer_layout(name)),
+            Some(listed) if listed.newer_layout => Some(not_opened(format!(
+                "Update ZenTerm to open workspaces on {name}."
+            ))),
             Some(listed) if listed.reach == Reach::Connected => None,
-            _ => Some(Refusal::not_connected(name)),
+            _ => Some(not_opened(format!("{name} isn't connected."))),
         }
     }
 
@@ -171,7 +156,7 @@ impl Shell {
 
     /// Opens a workspace on `machine`, in its home folder, and selects it. `None` is the server this app connects
     /// to. A machine that is not connected, or whose layout a newer app wrote, opens nothing.
-    pub fn open_workspace(&mut self, machine: Option<&str>) -> Result<(), Refusal> {
+    pub fn open_workspace(&mut self, machine: Option<&str>) -> Result<(), Notice> {
         if let Some(refusal) = self.refusal(machine) {
             return Err(refusal);
         }
@@ -486,11 +471,7 @@ mod tests {
         let before = shell.spaces.len();
         assert_eq!(
             new_workspace(&mut shell),
-            Effect::Refused(Refusal {
-                title: "Workspace Not Opened".into(),
-                message: "book isn't connected.".into(),
-                offline: None,
-            })
+            Effect::Refused(not_opened("book isn't connected.".into()))
         );
         assert_eq!(shell.spaces.len(), before);
         shell.list_machines(vec![listed("air", true)]);
@@ -510,11 +491,9 @@ mod tests {
         let before = shell.spaces.len();
         assert_eq!(
             new_workspace(&mut shell),
-            Effect::Refused(Refusal {
-                title: "Workspace Not Opened".into(),
-                message: "Update ZenTerm to open workspaces on book.".into(),
-                offline: None,
-            })
+            Effect::Refused(not_opened(
+                "Update ZenTerm to open workspaces on book.".into()
+            ))
         );
         assert_eq!(shell.spaces.len(), before);
     }
@@ -566,11 +545,7 @@ mod tests {
         assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
         assert_eq!(
             new_workspace(&mut shell),
-            Effect::Refused(Refusal {
-                title: "Workspace Not Opened".into(),
-                message: "book isn't connected.".into(),
-                offline: None,
-            })
+            Effect::Refused(not_opened("book isn't connected.".into()))
         );
     }
 }

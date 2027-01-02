@@ -12,7 +12,7 @@ use crate::control::{
     socket::{self, SocketChoice},
 };
 use crate::features::{
-    agents::attention::Update,
+    agents::reports::Update,
     pages::page_folders::PageFolders,
     panes::pane_view::{PaneHost, ProbeDone},
     sidebar::workspace_order::Listed,
@@ -38,7 +38,7 @@ use zenterm_core::{
     layout::{LayoutDocument, Terminal, Workspace},
     theme::ThemeFile,
 };
-use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
+use zenterm_ghostty::{GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
     Notice, RunRequest, STARTED_BY, ServerClient, ServerError, ServerLaunch, Stop,
     resolve_executable,
@@ -356,6 +356,7 @@ impl Inner {
             let shell = ui.shell.borrow();
             shell.machine_of(id).map(|machine| machine.id.clone())
         });
+        let folder = cwd.clone();
         let request = pane_run(&self.socket, token, cwd, &keys.0, &keys.1, vec![], on);
         let client = self.client.clone();
         std::thread::spawn(move || match client.run(&request) {
@@ -364,6 +365,11 @@ impl Inner {
                 eprintln!("pane {id}: its shell did not start: {e}");
                 on_gtk(move |inner| {
                     inner.starting.borrow_mut().remove(&id);
+                    let (again, closing) = (inner.clone(), inner.clone());
+                    if let Some(ui) = inner.window() {
+                        let retry = move || again.start(id, token, folder.clone());
+                        ui.pane_failed(id, move || closing.ended(id), retry)
+                    }
                 })
             }
         });
@@ -482,20 +488,7 @@ impl LiveHost {
     ) -> impl Fn(HostEvent) + 'static {
         let inner = Rc::downgrade(&self.0);
         move |event| match event {
-            HostEvent::Program {
-                state,
-                kind,
-                app,
-                message,
-                title,
-            } => {
-                let program = Event::ProgramStatus {
-                    state,
-                    kind,
-                    app,
-                    message,
-                    title,
-                };
+            HostEvent::Program(program) => {
                 if let Some(update) = Update::surface(&program) {
                     status(update)
                 }
@@ -711,17 +704,17 @@ impl PaneHost for LiveHost {
         }
     }
 
-    fn resize_font(&self, resize: &dyn Fn(f64) -> f64) {
+    fn resize_font(&self, resize: &dyn Fn(f64) -> f64) -> Option<f64> {
         let mut config = self.0.config.borrow_mut();
         let size = config.font_size.map(resize);
-        if size == config.font_size {
-            return;
+        if size != config.font_size {
+            config.font_size = size;
+            let (panes, tools) = (self.0.panes.borrow(), self.0.tools.borrow());
+            for mounted in panes.values().chain(tools.values()) {
+                mounted.host.apply_config(&config)
+            }
         }
-        config.font_size = size;
-        let (panes, tools) = (self.0.panes.borrow(), self.0.tools.borrow());
-        for mounted in panes.values().chain(tools.values()) {
-            mounted.host.apply_config(&config)
-        }
+        size
     }
 
     fn dock(&self, id: i64) -> bool {
@@ -1572,8 +1565,9 @@ mod tests {
     #[test]
     fn a_machine_that_drops_and_returns_keeps_its_panes_the_selection_and_the_notices_it_raised() {
         use crate::chrome::terminals::{TerminalReports, read, unshown};
-        use crate::features::agents::attention::{
-            AgentState, AttentionTracker, Report, Signal, Update,
+        use crate::features::agents::{
+            attention::{AgentState, AttentionTracker, Signal},
+            reports::{Report, Update},
         };
         let fake = std::rc::Rc::new(crate::sync::tests::Fake::default());
         fake.put(
@@ -1612,7 +1606,7 @@ mod tests {
         reports.apply(read(&snapshot, &mut 0));
         let mut attention = AttentionTracker::default();
         let notified = |change: crate::features::agents::attention::Change| {
-            matches!(change.signal, Some(Signal::Notify(_)))
+            matches!(change.signal, Some(Signal::Card { .. }))
         };
         let kept = unshown(&shell, &reports, &attention);
         assert_eq!(kept.len(), 1);
@@ -1644,6 +1638,7 @@ mod tests {
         let report = |state| {
             Update::Report(Report {
                 state,
+                kind: None,
                 app: "claude".into(),
                 message: String::new(),
                 title: String::new(),

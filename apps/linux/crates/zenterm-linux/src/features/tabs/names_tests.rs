@@ -97,6 +97,7 @@ fn a_tab_reads_its_agents_task_while_the_agent_reports() {
     );
     let report = Report {
         state: AgentState::Working,
+        kind: None,
         app: "claude".into(),
         message: String::new(),
         title: String::new(),
@@ -117,11 +118,14 @@ fn an_agent_that_left_a_command_running_shows_done_unless_another_agent_started_
             terminals[0].1.parent = parent.map(str::to_string);
         }
         reports.apply(vec![fact]);
-        let left = Update::server("working", "claude-code", "1 shell still running", "");
+        let left = Report::server("working", "", "claude-code", "1 shell still running", "")
+            .map(Update::Report);
         Names::new(&reports, &attention).shown(&shell, pane, left.unwrap())
     };
-    let done = Update::server("done", "claude-code", "1 shell still running", "");
-    let working = Update::server("working", "claude-code", "1 shell still running", "");
+    let done =
+        Report::server("done", "", "claude-code", "1 shell still running", "").map(Update::Report);
+    let working = Report::server("working", "", "claude-code", "1 shell still running", "")
+        .map(Update::Report);
     assert_eq!(shown(None), done.unwrap());
     assert_eq!(shown(Some("t2")), working.unwrap());
 }

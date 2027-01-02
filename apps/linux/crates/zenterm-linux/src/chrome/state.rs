@@ -1,12 +1,13 @@
 use crate::features::machines::machine_appearance::MachineAppearances;
 use crate::features::sidebar::sidebar::MachineFilter;
-use crate::features::sidebar::workspace_order::{Listed, Refusal};
+use crate::features::sidebar::workspace_order::Listed;
 use std::collections::HashMap;
 use zenterm_core::{
     commands::CommandId as C,
     config::GeneralConfig,
     keymap::{KeyAction as Action, Keymap, Platform, SCRATCH_FLOAT_ID, default_keymap},
     layout::{Axis, Drawers, Float, LayoutDocument, Pane, Tab, Terminal, Workspace},
+    notices::{Notice, OverFloat, command_over_float},
     panes::{Direction, PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis, nearest_leaf},
     tabs::{TabList, TabListState},
     theme::{AppTheme, ChromeTheme, ThemeFile},
@@ -439,6 +440,26 @@ impl Page {
             self.tree = tree;
         }
     }
+    /// The layout `cmd` asks for, whether or not its panes fit. `None` for a command that has nothing to move.
+    pub(super) fn rearranged(
+        &self,
+        cmd: C,
+        rect: PaneRect,
+        mut mint: impl FnMut() -> i64,
+    ) -> Option<PaneTree> {
+        let (tree, leaf) = (&self.tree, self.focus);
+        match cmd {
+            C::EqualizeAllPanes => tree.equalizing_all_runs(&mut mint),
+            C::EqualizePanes => tree.equalizing_run(leaf, &mut mint),
+            C::FlipVertical => tree.flipping_run(SplitAxis::Horizontal, leaf, &mut mint),
+            C::FlipHorizontal => tree.flipping_run(SplitAxis::Vertical, leaf, &mut mint),
+            C::MovePaneLeft | C::MovePaneRight | C::MovePaneUp | C::MovePaneDown => {
+                let frames = tree.root.frames(rect, self.gap)?;
+                tree.moving(leaf, direction(cmd)?, &frames, &mut mint)
+            }
+            _ => None,
+        }
+    }
     fn arrange(&mut self, cmd: C, rect: PaneRect, ids: &mut Ids, folder: &str) {
         if self.zoom || !self.tree.contains(self.focus) {
             return;
@@ -450,9 +471,8 @@ impl Page {
         let leaf = self.focus;
         let frame = frames[&leaf];
         let tree = &self.tree;
-        let mut mint = || ids.next();
-        let next = match cmd {
-            C::SplitVertical | C::SplitHorizontal | C::SplitBestFit => {
+        let next = match (cmd, direction(cmd)) {
+            (C::SplitVertical | C::SplitHorizontal | C::SplitBestFit, _) => {
                 let axis = match cmd {
                     C::SplitVertical => SplitAxis::Vertical,
                     C::SplitHorizontal => SplitAxis::Horizontal,
@@ -461,57 +481,34 @@ impl Page {
                 if !PaneFloor::has_room_to_split(frame.width, frame.height, axis, gap) {
                     return;
                 }
-                let id = mint();
-                Some(tree.splitting(leaf, axis, id, mint(), false))
+                let id = ids.next();
+                Some(tree.splitting(leaf, axis, id, ids.next(), false))
             }
-            C::EqualizeAllPanes => tree.equalizing_all_runs(&mut mint),
-            C::EqualizePanes => tree.equalizing_run(leaf, &mut mint),
-            C::FlipVertical | C::FlipHorizontal => tree.flipping_run(
-                if cmd == C::FlipVertical {
-                    SplitAxis::Horizontal
-                } else {
-                    SplitAxis::Vertical
-                },
-                leaf,
-                &mut mint,
-            ),
-            C::NextPane | C::PrevPane => {
+            (C::NextPane | C::PrevPane, _) => {
                 let leaves = tree.leaf_ids();
                 let i = leaves.iter().position(|&id| id == leaf).unwrap();
                 self.focus(leaves[cycle(i, leaves.len(), cmd == C::NextPane)]);
                 return;
             }
-            _ => {
-                let direction = match cmd {
-                    C::NavLeft | C::MovePaneLeft | C::ResizeLeft => Direction::Left,
-                    C::NavRight | C::MovePaneRight | C::ResizeRight => Direction::Right,
-                    C::NavUp | C::MovePaneUp | C::ResizeUp => Direction::Up,
-                    _ => Direction::Down,
+            (C::ResizeLeft | C::ResizeRight | C::ResizeUp | C::ResizeDown, Some(direction)) => {
+                let positive = matches!(direction, Direction::Right | Direction::Down);
+                let axis = if matches!(direction, Direction::Left | Direction::Right) {
+                    SplitAxis::Vertical
+                } else {
+                    SplitAxis::Horizontal
                 };
-                match cmd {
-                    C::MovePaneLeft | C::MovePaneRight | C::MovePaneUp | C::MovePaneDown => {
-                        tree.moving(leaf, direction, &frames, &mut mint)
-                    }
-                    C::ResizeLeft | C::ResizeRight | C::ResizeUp | C::ResizeDown => {
-                        let positive = matches!(direction, Direction::Right | Direction::Down);
-                        let axis = if matches!(direction, Direction::Left | Direction::Right) {
-                            SplitAxis::Vertical
-                        } else {
-                            SplitAxis::Horizontal
-                        };
-                        if let Some(split) = tree.edge_split_id(leaf, axis, positive) {
-                            self.resize(split, if positive { 24. } else { -24. }, rect)
-                        }
-                        return;
-                    }
-                    _ => {
-                        if let Some(id) = nearest_leaf(leaf, &frames, direction) {
-                            self.focus(id)
-                        }
-                        return;
-                    }
+                if let Some(split) = tree.edge_split_id(leaf, axis, positive) {
+                    self.resize(split, if positive { 24. } else { -24. }, rect)
                 }
+                return;
             }
+            (C::NavLeft | C::NavRight | C::NavUp | C::NavDown, Some(direction)) => {
+                if let Some(id) = nearest_leaf(leaf, &frames, direction) {
+                    self.focus(id)
+                }
+                return;
+            }
+            _ => self.rearranged(cmd, rect, || ids.next()),
         };
         if let Some(next) = next
             && next.root.keeps_floors(rect.size(), gap, &tree.root)
@@ -545,6 +542,16 @@ fn measure(
             rect
         }
     }
+}
+/// The way a command that moves the focus, a pane or a divider points.
+pub(super) fn direction(cmd: C) -> Option<Direction> {
+    Some(match cmd {
+        C::NavLeft | C::MovePaneLeft | C::ResizeLeft => Direction::Left,
+        C::NavRight | C::MovePaneRight | C::ResizeRight => Direction::Right,
+        C::NavUp | C::MovePaneUp | C::ResizeUp => Direction::Up,
+        C::NavDown | C::MovePaneDown | C::ResizeDown => Direction::Down,
+        _ => return None,
+    })
 }
 fn cycle(index: usize, len: usize, forward: bool) -> usize {
     (index + if forward { 1 } else { len - 1 }) % len
@@ -689,7 +696,7 @@ pub enum Effect {
     Window(C),
     Host(Action),
     Reload,
-    Refused(Refusal),
+    Refused(Notice),
     /// Shows or hides the config's tool float with this id, which needs what the window knows of the pane in focus.
     ToolFloat(String),
 }
@@ -905,7 +912,7 @@ impl Shell {
         true
     }
     /// Names the selected workspace, or its tab, `text`, unless its machine went offline while the name was typed.
-    pub fn rename(&mut self, workspace: bool, text: &str) -> Result<(), Refusal> {
+    pub fn rename(&mut self, workspace: bool, text: &str) -> Result<(), Notice> {
         let gated = crate::features::machines::offline_gate::OfflineAction::Rename;
         if let Some(refusal) = self.offline_refusal(self.selected, gated) {
             return Err(refusal);
@@ -963,8 +970,7 @@ impl Shell {
         effect
     }
     fn perform(&mut self, action: Action, rect: PaneRect, cursor: Option<usize>) -> Effect {
-        let gated = self.gated(&action);
-        if let Some(refusal) = gated.and_then(|gated| self.offline_refusal(self.selected, gated)) {
+        if let Some(refusal) = self.offline_refuses(&action) {
             return Effect::Refused(refusal);
         }
         let visible = self.visible();
@@ -995,29 +1001,8 @@ impl Shell {
             Action::ToggleFloat(ref name) if name == SCRATCH_FLOAT_ID => toggle(Slot::Scratch),
             Action::ToggleFloat(name) => return Effect::ToolFloat(name),
             Action::Command(cmd) => match cmd {
-                C::ToggleFocusMode
-                | C::SplitVertical
-                | C::SplitHorizontal
-                | C::SplitBestFit
-                | C::NavLeft
-                | C::NavRight
-                | C::NavUp
-                | C::NavDown
-                | C::PrevPane
-                | C::NextPane
-                | C::ResizeLeft
-                | C::ResizeRight
-                | C::ResizeUp
-                | C::ResizeDown
-                | C::MovePaneLeft
-                | C::MovePaneRight
-                | C::MovePaneUp
-                | C::MovePaneDown
-                | C::EqualizePanes
-                | C::EqualizeAllPanes
-                | C::FlipHorizontal
-                | C::FlipVertical
-                    if self.tools.shown().is_some() => {}
+                cmd if self.tools.shown().is_some()
+                    && command_over_float(cmd) == OverFloat::Refused => {}
                 C::NewWorkspace => {
                     if let Err(refusal) =
                         self.open_workspace(self.new_workspace_machine().as_deref())

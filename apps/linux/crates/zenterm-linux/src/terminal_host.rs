@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use zenterm_core::config::GeneralConfig;
 use zenterm_core::theme::{AppTheme, Rgb, ThemeFile};
-use zenterm_ghostty::{Event, GhosttyWidget, Kind, State, SurfaceCells, SurfaceConfig};
+use zenterm_ghostty::{Event, GhosttyWidget, SurfaceCells, SurfaceConfig};
 use zenterm_server_client::{
     AttachRequest, AttachmentEvent, FeedRefusal, Grid, GridGate, ServerClient, SizeOwner, Stop,
     SurfaceGrid, TerminalAttachment, ViewerDisplay,
@@ -22,14 +22,8 @@ const SURFACE_PATIENCE: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostEvent {
     Title(String),
-    /// The program's OSC 7501 status.
-    Program {
-        state: State,
-        kind: Option<Kind>,
-        app: String,
-        message: String,
-        title: String,
-    },
+    /// The program's OSC 7501 status, a notification it sent, or the end of a command.
+    Program(Event),
     /// The terminal's grid, as the server announced it.
     Size(Grid),
     SizeOwner(SizeOwner),
@@ -122,19 +116,7 @@ impl Inner {
             }
             Event::Resize { .. } => (),
             Event::Title(title) => (self.events)(HostEvent::Title(title)),
-            Event::ProgramStatus {
-                state,
-                kind,
-                app,
-                message,
-                title,
-            } => (self.events)(HostEvent::Program {
-                state,
-                kind,
-                app,
-                message,
-                title,
-            }),
+            program => (self.events)(HostEvent::Program(program)),
         }
     }
 

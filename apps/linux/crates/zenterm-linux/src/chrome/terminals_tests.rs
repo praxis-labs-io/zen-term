@@ -9,6 +9,7 @@ fn event(seq: u64, kind: &str, data: Value) -> ServerEvent {
 fn blocked() -> Report {
     Report {
         state: crate::features::agents::attention::AgentState::Blocked,
+        kind: None,
         app: "claude".into(),
         message: String::new(),
         title: "Fix login".into(),
@@ -129,6 +130,7 @@ fn a_later_snapshot_drops_what_it_no_longer_lists() {
     assert_eq!(seen, 20);
     let done = Report {
         state: crate::features::agents::attention::AgentState::Done,
+        kind: None,
         app: String::new(),
         message: String::new(),
         title: String::new(),

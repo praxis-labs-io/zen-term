@@ -1,7 +1,13 @@
-use super::{brand::Brand, chip};
+use super::{
+    brand::Brand,
+    chip,
+    notices::{TRAVEL, tone},
+};
 use gtk4::{gdk, glib, prelude::*};
+use std::time::Duration;
 use zenterm_core::{
     config::{GeneralConfig, ReduceMotion},
+    notices::NoticeVariant,
     theme::{
         ChromeTheme, FillLevel, InkLevel, ShadowTier, StructuralFill, ThemeAppearance,
         theme_appearance,
@@ -203,6 +209,7 @@ pub fn stylesheet(
     let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
     let chips = chip_rules(theme, config, scope);
+    let notices = notice_rules(theme, config, scope);
     let page_fill = theme.background.with_alpha(1.0).css();
     let (address_glyph, title_weight) =
         (Icon::lucide_box(Icon::XS), TypeRole::Title.weight().css());
@@ -299,8 +306,8 @@ pub fn stylesheet(
 .{scope} .palette button.item:focus-visible {{box-shadow:none;}}
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .suffix, .{scope} .palette .detail {{color:{muted};font-size:{caption}px;}}
-.{scope} tooltip .keycap, .{scope} .palette .keycap {{background:{rest};color:{subtle};border-radius:{inline}px;padding:0 {s6}px;min-height:{xs}px;font-size:{caption}px;font-weight:{label};font-family:monospace;}}
-.{scope} tooltip .keycap image, .{scope} .palette .keycap image {{-gtk-icon-size:{keycap_glyph}px;}}
+.{scope} tooltip .keycap, .{scope} .notice .keycap, .{scope} .palette .keycap {{background:{rest};color:{subtle};border-radius:{inline}px;padding:0 {s6}px;min-height:{xs}px;font-size:{caption}px;font-weight:{label};font-family:monospace;}}
+.{scope} tooltip .keycap image, .{scope} .notice .keycap image, .{scope} .palette .keycap image {{-gtk-icon-size:{keycap_glyph}px;}}
 .{scope} .palette .search image {{-gtk-icon-size:{search_glyph}px;}}
 .{scope} .palette .empty {{color:{muted};font-size:{small}px;padding:{s20}px {s12}px 0 {s12}px;}}
 .{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};min-height:{heading}px;padding:0 {inset}px {s4}px {inset}px;}}
@@ -311,7 +318,79 @@ pub fn stylesheet(
 .{scope} .palette undershoot.bottom {{background:linear-gradient(to top, {modal}, alpha({modal}, 0)) no-repeat bottom / 100% {s16}px;}}
 .{scope} .bar button.tab {{padding-left:{s4}px;}}
 .{scope} .bar button.tab .dot {{margin-left:{s2}px;}}
-{chips}"#
+{chips}{notices}"#
+    )
+}
+
+// Under Reduce Motion a notice fades in place, as on the Mac.
+fn notice_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
+    let (travel, parked) = if config.reduce_motion == ReduceMotion::On {
+        ("", String::new())
+    } else {
+        ("transform", format!("transform:translateX({TRAVEL}px);"))
+    };
+    let moves = |time: Duration| {
+        let (time, fade) = (time.as_millis(), Motion::EASE_OUT_TIMING.css());
+        let slide = Motion::LANDING_TIMING.css();
+        match travel {
+            "" => format!("opacity {time}ms {fade}"),
+            travel => format!("opacity {time}ms {fade}, {travel} {time}ms {slide}"),
+        }
+    };
+    let (arrives, leaves) = (moves(Motion::PAGE_SLIDE), moves(Motion::LEAVE));
+    let (fade, ease) = (Motion::FADE.as_millis(), Motion::EASE_OUT_TIMING.css());
+    let fill = theme.raised(ShadowTier::Float).hex();
+    let shadow = theme.shadow(ShadowTier::Float).css();
+    let line = theme.structural(StructuralFill::Hairline).css();
+    let (border, surface) = (Border::WIDTH, Radius::SURFACE);
+    let [muted, subtle, normal] =
+        [InkLevel::Muted, InkLevel::Subtle, InkLevel::Normal].map(|level| theme.ink(level).css());
+    let (body, small) = (TypeRole::Body.size(), TypeRole::Small.size());
+    let medium = Weight::Medium.css();
+    let (header, control, glyph) = (Height::SM, Height::CONTROL, Icon::lucide_box(Icon::MD));
+    let [s2, s4, s8, s12, s16] = [
+        Spacing::S2,
+        Spacing::S4,
+        Spacing::S8,
+        Spacing::S12,
+        Spacing::S16,
+    ];
+    let tones = [
+        (NoticeVariant::Info, theme.info),
+        (NoticeVariant::Positive, theme.positive),
+        (NoticeVariant::Warning, theme.warning),
+        (NoticeVariant::Destructive, theme.destructive),
+    ]
+    .map(|(variant, color)| {
+        let (class, color) = (tone(variant), color.hex());
+        format!(".{scope} .notice.{class} .glyph {{color:{color};}}\n")
+    })
+    .concat();
+    let plates: String = (1..)
+        .zip(ChromeTheme::TOAST_RECESSION)
+        .map(|(step, veil)| {
+            let veil = theme.background.with_alpha(veil).css();
+            format!(".{scope} .notice-plate.step-{step} {{background-image:linear-gradient({veil}, {veil});}}\n")
+        })
+        .collect();
+    format!(
+        r#".{scope} .notice, .{scope} .notice-plate {{background-color:{fill};border:{border}px solid {line};border-radius:{surface}px;box-shadow:{shadow};}}
+.{scope} .notice {{color:{normal};font-size:{body}px;opacity:0;{parked}transition:{leaves};}}
+.{scope} .notice.in {{opacity:1;transform:none;transition:{arrives};}}
+.{scope} .notice .heading {{min-height:{header}px;padding:{s8}px {s16}px 0 {s16}px;font-weight:{medium};}}
+.{scope} .notice.readout label {{font-weight:{medium};padding:{s8}px {s12}px;}}
+.{scope} .notice .glyph {{-gtk-icon-size:{glyph}px;}}
+.{scope} .notice .message {{color:{muted};font-size:{small}px;padding:{s2}px {s16}px {s12}px {s16}px;}}
+.{scope} .notice.asks .message {{padding-bottom:0;}}
+.{scope} .notice .answers {{padding:{s4}px {s8}px {s8}px {s8}px;}}
+.{scope} .notice button.link, .{scope} .notice-footer button.link {{background:none;color:{muted};font-size:{body}px;min-height:{control}px;}}
+.{scope} .notice button.link label, .{scope} .notice-footer button.link label {{text-decoration:none;}}
+.{scope} .notice button.link.answer {{color:{subtle};}}
+.{scope} .notice button.link:hover, .{scope} .notice-footer button.link:hover {{background:none;color:{normal};}}
+.{scope} .notices overshoot {{background:none;}}
+.{scope} .notice-footer {{opacity:0;transition:opacity {fade}ms {ease};}}
+.{scope} .notice-footer.in {{opacity:1;}}
+{tones}{plates}"#
     )
 }
 
@@ -643,6 +722,10 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             .map(|fill| theme.structural(fill).css()),
         );
         derived.extend([landing, refused]);
+        derived
+            .extend([theme.raised(ShadowTier::Float), theme.info, theme.positive].map(|c| c.hex()));
+        derived.extend([theme.warning.hex(), theme.shadow(ShadowTier::Float).css()]);
+        derived.extend(ChromeTheme::TOAST_RECESSION.map(|a| theme.background.with_alpha(a).css()));
         for style in [IconStyle::Solid, IconStyle::Tinted, IconStyle::Neutral] {
             for brand in Brand::paints() {
                 let paint = chip::paint(&brand, style, &theme);

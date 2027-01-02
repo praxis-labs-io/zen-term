@@ -74,7 +74,7 @@ impl Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Category {
+pub(crate) enum Category {
     Workspaces,
     Tabs,
     Panes,
@@ -182,7 +182,7 @@ impl Item {
 }
 
 // The Mac's `CommandCatalog` titles, grouped and ordered as its palette lists them.
-const CATALOG: &[(R, &str, Category)] = {
+pub(crate) const CATALOG: &[(R, &str, Category)] = {
     use Category::*;
     &[
         (
@@ -275,6 +275,8 @@ const CATALOG: &[(R, &str, Category)] = {
         (P(C::IncreaseFontSize), "Increase Font Size", App),
         (P(C::DecreaseFontSize), "Decrease Font Size", App),
         (P(C::ResetFontSize), "Reset Font Size", App),
+        (P(C::DismissToast), "Dismiss Notice", App),
+        (P(C::DismissAllToasts), "Dismiss All Notices", App),
         (P(C::ReportIssue), "Report an Issue", App),
     ]
 };
@@ -971,20 +973,6 @@ pub fn passes(action: &KeyAction) -> bool {
     matches!(action, KeyAction::Command(cmd) if Kind::of(*cmd).is_some())
 }
 
-/// Shows the waiting agent after the focused pane, blocked before done; does nothing when no agent waits.
-pub fn jump_to_waiting(ui: &Rc<Window>) {
-    let next = {
-        let shell = ui.shell.borrow();
-        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
-        let names = Names::new(&terminals, &attention);
-        let agents = agents(&shell, &names, |pane, app| ui.brand_of(pane, Some(app)));
-        next_waiting(&agents, shell.page().focus)
-    };
-    if let Some(pane) = next {
-        ui.reveal(pane)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1003,7 +991,10 @@ mod tests {
         state::{Effect, Machine, Space},
         terminals::TerminalReports,
     };
-    use crate::features::agents::attention::{AttentionTracker, Report, Update};
+    use crate::features::agents::{
+        attention::AttentionTracker,
+        reports::{Report, Update},
+    };
     use zenterm_core::{
         commands::{LinuxParity, PaletteOnlyCommand},
         keymap::{Platform, RefusedChords, assemble_keymap, default_keymap, parse_keybind},
@@ -1055,6 +1046,7 @@ mod tests {
     fn report(state: AgentState, app: &str, title: &str) -> Update {
         Update::Report(Report {
             state,
+            kind: None,
             app: app.into(),
             message: String::new(),
             title: title.into(),
