@@ -48,7 +48,7 @@ final class ServerTerminalWindowTests {
         var general = GeneralConfig.builtIn
         general.shell = try zshReadingTestConfig().path
         AppConfig.state.general = general
-        TerminalSurfaceFactory.makeOverride = { GhosttySurface() }
+        TerminalSurfaceFactory.makeOverride = { GhosttySurface(screen: .alwaysOn) }
         Motion.isReduceMotionEnabled = { true }
         WindowController.clock = ManualClock()
         UserDefaults.standard.set(true, forKey: LastWindowNotice.shownKey)
