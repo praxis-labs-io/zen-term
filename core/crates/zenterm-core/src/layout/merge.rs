@@ -1,5 +1,6 @@
 use super::document::{LayoutDocument, Tab, Workspace};
 use super::tab_merge;
+use crate::workspaces::{blocks, group_folder};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -109,45 +110,16 @@ pub(crate) fn normalize_posix_path(path: &str) -> String {
     }
 }
 
-fn group_folder(ws: &Workspace) -> Option<String> {
-    let raw = ws
-        .worktree
-        .as_ref()
-        .map(|wt| wt.parent_folder.as_str())
-        .or_else(|| ws.configured.then_some(ws.folder.as_str()))?;
-    Some(normalize_posix_path(raw))
-}
-
-fn workspace_blocks(workspaces: &[Workspace]) -> Vec<Vec<Workspace>> {
-    let mut blocks: Vec<Vec<Workspace>> = Vec::new();
-    let mut by_folder: HashMap<String, usize> = HashMap::new();
-    let mut led: HashSet<String> = HashSet::new();
-    for ws in workspaces {
-        let Some(folder) = group_folder(ws) else {
-            blocks.push(vec![ws.clone()]);
-            continue;
-        };
-        let is_worktree = ws.worktree.is_some();
-        if !is_worktree && !led.insert(folder.clone()) {
-            blocks.push(vec![ws.clone()]);
-            continue;
-        }
-        if let Some(&at) = by_folder.get(&folder) {
-            blocks[at].push(ws.clone());
-        } else {
-            by_folder.insert(folder, blocks.len());
-            blocks.push(vec![ws.clone()]);
-        }
-    }
-    blocks
-}
-
 fn gathering_blocks(
     workspaces: Vec<Workspace>,
     moved: &HashSet<Uuid>,
     open_here: &HashSet<Uuid>,
 ) -> Vec<Workspace> {
-    let blocks = workspace_blocks(&workspaces);
+    let folder = |ws: &Workspace| {
+        let parent = ws.worktree.as_ref().map(|wt| wt.parent_folder.as_str());
+        group_folder(parent, ws.configured, &ws.folder)
+    };
+    let blocks = blocks(&workspaces, folder, |ws| ws.worktree.is_some());
     let mut followers: HashSet<Uuid> = HashSet::new();
     let mut led: HashMap<Uuid, Vec<Workspace>> = HashMap::new();
     for block in blocks {

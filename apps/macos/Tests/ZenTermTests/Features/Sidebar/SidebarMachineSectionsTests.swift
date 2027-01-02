@@ -5,6 +5,8 @@ import Testing
 import WorktreeKit
 import ZenTermTestSupport
 
+import struct ZenTermCore.WorkspaceOrder
+
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 

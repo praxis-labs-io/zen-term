@@ -16,6 +16,7 @@ pub mod tabs;
 pub mod theme;
 pub mod tokens;
 pub mod tool_float;
+pub mod workspaces;
 pub mod xdg;
 
 #[cfg(feature = "ffi")]

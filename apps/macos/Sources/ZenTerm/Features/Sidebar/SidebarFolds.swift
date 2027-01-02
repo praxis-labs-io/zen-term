@@ -1,6 +1,9 @@
 import Foundation
 import TerminalKit
 
+import struct ZenTermCore.MachineSection
+import struct ZenTermCore.WorkspaceOrder
+
 extension Notification.Name {
     static let sidebarFoldsDidChange = Notification.Name("ZenTerm.sidebarFoldsDidChange")
 }
@@ -47,4 +50,25 @@ final class SidebarFolds {
     }
 
     private var folded: Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
+}
+
+extension WorkspaceOrder {
+    func foldKey(for section: MachineSection, listed: TerminalKit.Machine?) -> String? {
+        guard sections.count > 1, !section.entries.isEmpty else { return nil }
+        return section.machine == nil ? SidebarFolds.thisMac : listed?.id
+    }
+
+    func foldedMachines(machines: [TerminalKit.Machine], folds: SidebarFolds) -> Set<String?> {
+        guard sections.count > 1 else { return [] }
+        let byID = Dictionary(machines.map { ($0.id, $0) }) { first, _ in first }
+        var folded: Set<String?> = []
+        for section in sections {
+            let listed = section.machine.flatMap { byID[$0] }
+            guard let key = foldKey(for: section, listed: listed), folds.isFolded(key, state: listed?.state) else {
+                continue
+            }
+            folded.insert(section.machine)
+        }
+        return folded
+    }
 }

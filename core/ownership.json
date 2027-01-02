@@ -117,7 +117,7 @@
       "ticket": "ZEN-1604",
       "rule": "Machine and workspace order, stepping, and the workspace shown after a close",
       "core": "workspaces",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "apps/macos/Sources/ZenTerm/Features/Sidebar/WorkspaceOrder.swift": [
           "WorkspaceOrder"
@@ -128,14 +128,8 @@
       },
       "linux": {
         "apps/linux/crates/zenterm-linux/src/features/sidebar/workspace_order.rs": [
-          "Section",
-          "Listed"
-        ],
-        "apps/linux/crates/zenterm-linux/src/chrome/state.rs": [
-          "cycle"
-        ],
-        "apps/linux/crates/zenterm-linux/src/features/sidebar/sidebar.rs": [
-          "step_machine"
+          "machine_order",
+          "group_by_machine"
         ]
       }
     },
@@ -1277,11 +1271,7 @@
       "rule": "The order of workspaces listed by machine",
       "core": "workspaces",
       "state": "pending",
-      "mac": {
-        "apps/macos/Sources/ZenTerm/Features/Sidebar/WorkspaceOrder.swift": [
-          "WorkspaceOrder"
-        ]
-      },
+      "mac": {},
       "linux": {},
       "bridge": {
         "bridge/home.mjs": [
@@ -1399,6 +1389,7 @@
     "apps/linux/crates/zenterm-linux/src/features/palette/mod.rs": "declares the palette modules",
     "apps/linux/crates/zenterm-linux/src/features/panes/mod.rs": "declares the panes modules",
     "apps/linux/crates/zenterm-linux/src/features/sidebar/mod.rs": "declares the sidebar modules",
+    "apps/linux/crates/zenterm-linux/src/features/sidebar/ordered_spaces.rs": "asks the core for the order of the window's workspaces and applies its moves and closes to them",
     "apps/linux/crates/zenterm-linux/src/features/tabs/mod.rs": "declares the tabs modules",
     "apps/linux/crates/zenterm-linux/src/features/tool_floats/mod.rs": "declares the tool_floats modules",
     "apps/linux/crates/zenterm-linux/src/features/tabs/names.rs": "hands what each terminal reports to the core's naming",

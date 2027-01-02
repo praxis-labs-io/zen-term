@@ -1241,7 +1241,7 @@ mod tests {
     use serde_json::json;
     use std::collections::{HashMap, HashSet};
     use std::sync::mpsc;
-    use zenterm_core::layout::{LayoutDocument, Workspace};
+    use zenterm_core::layout::{LayoutDocument, Workspace, Worktree};
     use zenterm_core::{commands::CommandId, keymap::KeyAction, panes::PaneRect};
 
     fn peer_workspace(name: &str) -> Workspace {
@@ -1396,16 +1396,33 @@ mod tests {
 
     #[test]
     fn grouping_by_machine_sends_no_edit_and_a_new_workspace_reaches_only_its_machine() {
+        let here = |key: &str, folder: &str, parent: Option<&str>| Workspace {
+            key: format!("00000000-0000-0000-0000-0000000000{key}")
+                .parse()
+                .unwrap(),
+            folder: folder.into(),
+            configured: parent.is_none(),
+            worktree: parent.map(|parent| Worktree {
+                parent_title: "repo".into(),
+                parent_folder: parent.into(),
+                name: "branch".into(),
+            }),
+            ..peer_workspace("notes")
+        };
         let layout = LayoutDocument {
-            workspaces: vec![peer_workspace("notes")],
+            workspaces: vec![
+                here("C1", "/repo", None),
+                here("C2", "/notes", None),
+                here("C3", "/branch", Some("/repo")),
+            ],
             core: None,
         };
         let mut shell = Shell::load(layout, "/work".into());
-        shell.spaces[0].workspace.key = "00000000-0000-0000-0000-0000000000C1".parse().unwrap();
         let (mut recording, queue) = recording(&shell);
         recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
         sent(&queue);
-        shell.spaces.swap(0, 1);
+        shell.spaces.rotate_right(1);
+        let stored: Vec<_> = shell.spaces.iter().map(|s| s.workspace.key).collect();
         let peer = Machine {
             id: "core-air".into(),
             name: "air".into(),
@@ -1417,9 +1434,14 @@ mod tests {
             home,
             newer_layout: false,
         }]);
-        assert_eq!(shell.spaces[1].machine, Some(peer));
+        assert_eq!(shell.spaces[0].machine, Some(peer));
+        assert_eq!(shell.in_order(), [1, 3, 2, 0]);
+        let after: Vec<_> = shell.spaces.iter().map(|s| s.workspace.key).collect();
+        assert_eq!(after, stored);
         assert!(!recording.unsent(&shell));
-        shell.selected = 1;
+        recording.send(&shell);
+        assert!(sent(&queue).is_empty());
+        shell.selected = 0;
         shell.dispatch(
             KeyAction::Command(CommandId::NewWorkspace),
             PaneRect::new(0., 0., 800., 600.),
