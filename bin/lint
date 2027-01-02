@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one place the lint commands live: swift-format, the SwiftLint mise.lint.toml pins, and the copy rules for docs.
+# The one place the lint commands live: swift-format, the SwiftLint mise.lint.toml pins, rustfmt and the copy rules for docs.
 # bin/check, the pre-commit hook and CI run it. With no files it lints the Sources and Tests of apps/macos and cli.
 # Usage: bin/lint [--fix] [file.swift ...]
 #        bin/lint --prune <rule> ...        drop the fixed entries from .swiftlint/baseline/<rule>.json
@@ -122,6 +122,22 @@ RULES
     return "$failed"
 }
 
+# CI's Lint job installs no Rust, so its Linux app job checks formatting there.
+lint_rust_format() {
+    mise which cargo >/dev/null 2>&1 || {
+        echo "  skipped: mise has no Rust here. Install it with: mise install rust"
+        return 0
+    }
+    local failed=0 manifest
+    for manifest in core/Cargo.toml apps/linux/Cargo.toml; do
+        mise exec rust -- cargo fmt --manifest-path "$manifest" --all --check || {
+            echo "✗ $manifest: Rust is not formatted: run cargo fmt --manifest-path $manifest --all" >&2
+            failed=1
+        }
+    done
+    return "$failed"
+}
+
 status=0
 echo "▸ swift format lint"
 swift format lint --strict --parallel --recursive "${targets[@]}" || status=1
@@ -129,6 +145,8 @@ echo "▸ swiftlint"
 compare_with_baseline
 baseline report "$scratch/new.json" "$scratch/stale.json" || status=1
 if $whole_tree; then
+    echo "▸ rust format"
+    lint_rust_format || status=1
     echo "▸ docs copy"
     lint_docs_copy || status=1
     echo "▸ docs"
