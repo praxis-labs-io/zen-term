@@ -5,7 +5,7 @@ use super::read_line;
 use super::scene::{At, Binding, Change, Scene};
 use super::socket::{self, SocketChoice};
 use crate::chrome::{
-    state::{Machine, Shell},
+    state::{Floated, Machine, Shell},
     terminals::{self, Fact, Foreground, TerminalReports},
 };
 use crate::features::{
@@ -144,6 +144,7 @@ struct FakeServer {
     kills: Mutex<Vec<String>>,
     lifetimes: Mutex<Vec<(String, bool)>>,
     refuse_lifetimes: Mutex<Option<ParentFailure>>,
+    ended: Mutex<Vec<String>>,
 }
 
 impl FakeServer {
@@ -185,6 +186,9 @@ impl Server for Arc<FakeServer> {
             .unwrap()
             .push((address.to_string(), ends));
         Ok(())
+    }
+    fn has_ended(&self, address: &str) -> bool {
+        self.ended.lock().unwrap().iter().any(|a| a == address)
     }
 }
 
@@ -1598,6 +1602,87 @@ fn a_page_a_pane_opens_keeps_its_own_store_and_names_its_opener() {
         rig.world.lock().unwrap().shell.spaces[0].tabs.order().len(),
         1
     );
+}
+
+fn open_page_tokens(rig: &Rig) -> Vec<i64> {
+    let world = rig.world.lock().unwrap();
+    let pages = world.shell.spaces.iter().flat_map(|s| s.pages.values());
+    let held = pages.flat_map(|page| page.terminals.values());
+    let mut tokens: Vec<i64> = held.filter_map(|t| t.page.as_ref().and(t.pane)).collect();
+    tokens.sort();
+    tokens
+}
+
+#[test]
+fn a_page_closes_wherever_it_is_once_the_server_says_its_parent_ended_and_no_other_page_does() {
+    let mut rig = served_rig();
+    rig.zen_terminal("t8", 32, json!({"zen.place": "tab"}));
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let places = [
+        json!({"dir": "right"}),
+        json!({"new_tab": true}),
+        json!({"drawer": "bottom"}),
+        json!({"drawer": "right"}),
+        json!({"scratch": true}),
+        json!({"dir": "right", "outlive_parent": true}),
+    ];
+    for (token, mut args) in (40..).zip(places) {
+        args["address"] = json!("https://example.com/a");
+        assert_eq!(page_open(&rig, Some(32), args, token), Ok(token));
+    }
+    let args = json!({"address": "https://example.com/a", "dir": "right"});
+    assert_eq!(page_open(&rig, Some(1), args.clone(), 50), Ok(50));
+    assert_eq!(page_open(&rig, None, args, 51), Ok(51));
+    let float = Floated::Page(Box::new(page_with(&rig, 40)));
+    rig.world.lock().unwrap().shell.page_mut().floats = vec![float.clone()];
+    let floats = || rig.world.lock().unwrap().shell.page().floats.clone();
+    rig.handler.close_ended_pages();
+    assert_eq!(open_page_tokens(&rig), [40, 41, 42, 43, 44, 45, 50, 51]);
+    assert_eq!(floats(), [float]);
+    rig.server.ended.lock().unwrap().push("t8".into());
+    rig.handler.close_ended_pages();
+    assert_eq!(open_page_tokens(&rig), [45, 50, 51]);
+    assert_eq!(floats(), []);
+}
+
+#[test]
+fn a_page_whose_parent_ran_on_another_machine_closes_only_while_that_machine_is_connected() {
+    let rig = served_rig();
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
+    {
+        let mut world = rig.world.lock().unwrap();
+        let page = world.shell.page_mut();
+        let held = page.panels[1].unwrap();
+        let page = page.terminals.get_mut(&held).unwrap().page.as_mut();
+        page.unwrap().parent = Some("core-air/t7".into());
+    }
+    rig.server.ended.lock().unwrap().push("air/t7".into());
+    rig.handler.close_ended_pages();
+    for away in [crate::sync::Reach::Offline, crate::sync::Reach::Connecting] {
+        reaching_air(&rig, away);
+        rig.handler.close_ended_pages();
+        assert_eq!(open_page_tokens(&rig), [40]);
+    }
+    reaching_air(&rig, crate::sync::Reach::Connected);
+    rig.handler.close_ended_pages();
+    assert!(open_page_tokens(&rig).is_empty());
+}
+
+#[test]
+fn closing_a_pane_counts_the_page_that_closes_with_it() {
+    for (outlives, closes_window) in [(false, true), (true, false)] {
+        let mut rig = served_rig();
+        let args =
+            json!({"address": "https://example.com/a", "dir": "right", "outlive_parent": outlives});
+        assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
+        let closed = rig.send("pane.close", json!({"pane": 1}));
+        assert_eq!(closed["ok"], !closes_window, "{closed}");
+        if closes_window {
+            let message = "Closing pane 1 would close the window.";
+            assert_eq!(closed["error"]["message"], message);
+        }
+    }
 }
 
 #[test]

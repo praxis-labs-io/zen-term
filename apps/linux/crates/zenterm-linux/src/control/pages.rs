@@ -317,6 +317,7 @@ fn reload_held(
     if let Some(terminal) = terminal {
         if let Some(page) = terminal.page.as_mut() {
             page.url = address.clone();
+            page.parent = opened.page.and_then(|page| page.parent);
         }
         terminal.record = opened.record;
     }
