@@ -7,10 +7,13 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 
 MEDIAN_LIMIT = 135
 RUNS_JUDGED = 10
 RUNS_LISTED = 100
+RETRY_DELAYS = (5, 20)
+REFUSAL = re.compile(rb"HTTP 4(?!29)\d\d")
 TIER = "Integration Tests"
 SUM = re.compile(
     r"^\S+Z +(?:\d+ timed tests, longest [\d.]+ / [\d.]+ s, sum (?P<under>[\d.]+) / [\d.]+ s"
@@ -23,7 +26,12 @@ ADVICE = """  Half of those runs took longer than that, so one slow machine is n
 
 
 def github(path, *flags):
-    result = subprocess.run(["gh", "api", *flags, path], capture_output=True)
+    for delay in (*RETRY_DELAYS, None):
+        result = subprocess.run(["gh", "api", *flags, path], capture_output=True)
+        if result.returncode == 0 or delay is None or REFUSAL.search(result.stderr):
+            break
+        print(f"  asking GitHub again for {path} in {delay} s: {result.stderr.decode(errors='replace').strip()}", flush=True)
+        time.sleep(delay)
     if result.returncode != 0:
         sys.exit(f"✗ could not read {path}, so the median judged nothing: {result.stderr.decode(errors='replace').strip()}")
     return result.stdout.decode("utf-8", errors="replace")

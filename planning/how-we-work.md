@@ -30,7 +30,7 @@ Work lives in Linear, in the **ZenTerm** workspace, on the one team **ZenTerm** 
 ## CI
 
 - **These checks are required:** `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`, `Linux app`, `zenterm-core (Linux)`, `Bridge` and `iPhone app`. One that is skipped counts as passed.
-- **`bin/ci-changes` decides which ones a change needs.** A change to docs, `apps/linux`, `apps/ios` or `bridge/` alone skips the Mac tests. A change to `docs/config/` needs them, because one reads those files. So does one to `.claude/skills/`.
+- **`bin/ci-changes` decides which ones a change needs.** A change to docs, skills, `apps/linux`, `apps/ios` or `bridge/` alone skips the Mac tests. A change to `docs/config/` needs them, because one reads those files.
 - **A push to `main` that changes only docs starts no CI run.** That covers `docs/` folders, `planning/`, `AGENTS.md` files, `README.md` and `ROADMAP.md`, but not `docs/config/` or a skill. Run `bin/lint` with no files first, because nothing else checks it.
 - **A flaky test gets a ticket with the `CI` label,** even when a rerun passes. Name the pull request, the run, the test and the line that failed. Comment on the test's ticket when it has one.
 

@@ -1,3 +1,14 @@
+macro_rules! counted {
+    ($(#[$attr:meta])* pub enum $name:ident { $($(#[$doc:meta])* $variant:ident $(($inner:ty))?,)+ }) => {
+        $(#[$attr])*
+        pub enum $name { $($(#[$doc])* $variant $(($inner))?,)+ }
+
+        impl $name {
+            const COUNT: usize = [$(stringify!($variant)),+].len();
+        }
+    };
+}
+
 /// Whether the Linux app has a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxParity {
@@ -29,6 +40,7 @@ pub struct CommandSurfaces {
     pub zen: bool,
 }
 
+counted! {
 /// A command with no parameter, which a chord, `zen action` and most lists can name.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,6 +147,7 @@ pub enum CommandId {
     NewPageRight,
     NewPageUp,
     NewPageDown,
+}
 }
 
 // People's configs hold these names, so none may stop being read.
@@ -490,6 +503,7 @@ impl CommandId {
     }
 }
 
+counted! {
 /// A command only a palette row runs, so no `KeyAction` holds it.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -501,6 +515,7 @@ pub enum PaletteOnlyCommand {
     MachineReconnect,
     MachineLogIn,
     MachineUpdate,
+}
 }
 
 #[cfg_attr(feature = "ffi", uniffi::export)]
@@ -537,6 +552,7 @@ impl PaletteOnlyCommand {
     }
 }
 
+counted! {
 /// An entry in the registry of every command, whose Linux state each one gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RegistryCommand {
@@ -546,6 +562,7 @@ pub enum RegistryCommand {
     SelectMachine,
     ToggleToolFloat,
     PaletteOnly(PaletteOnlyCommand),
+}
 }
 
 impl RegistryCommand {
@@ -695,6 +712,31 @@ impl RegistryCommand {
         Some(prefix)
     }
 }
+
+// Each entry and each `CommandId` or `PaletteOnlyCommand` has a slot, and the build fails while `ALL` leaves one empty.
+const _: () = {
+    const PARAMETERIZED: usize = RegistryCommand::COUNT - 2;
+    let mut listed = [false; PARAMETERIZED + CommandId::COUNT + PaletteOnlyCommand::COUNT];
+    let mut at = 0;
+    while at < RegistryCommand::ALL.len() {
+        listed[match RegistryCommand::ALL[at] {
+            RegistryCommand::SelectTab => 0,
+            RegistryCommand::SelectWorkspace => 1,
+            RegistryCommand::SelectMachine => 2,
+            RegistryCommand::ToggleToolFloat => 3,
+            RegistryCommand::Plain(command) => PARAMETERIZED + command as usize,
+            RegistryCommand::PaletteOnly(command) => {
+                PARAMETERIZED + CommandId::COUNT + command as usize
+            }
+        }] = true;
+        at += 1;
+    }
+    let mut slot = 0;
+    while slot < listed.len() {
+        assert!(listed[slot], "RegistryCommand::ALL is missing a command");
+        slot += 1;
+    }
+};
 
 #[cfg(test)]
 mod tests {

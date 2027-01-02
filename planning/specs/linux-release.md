@@ -10,7 +10,7 @@ Nobody can install ZenTerm for Linux yet. People build it from this repo. This i
 - **Only the tarball updates itself,** with a signed update. The other two turn that off.
 - **No Flatpak at first.** Its sandbox gets in the way of the person's shell, SSH agent and tools.
 - **The server goes in `/usr/bin`, `/usr/lib/zen-term/` or `~/.local/share/zen-term/`, never `~/.local/bin/`.** A Mac installs its own copy there. The installer warns about one it finds.
-- **The `.deb` and AUR packages require WebKitGTK and the media plugins.** On Debian and Ubuntu those are `gstreamer1.0-plugins-good` and `gstreamer1.0-libav`. On Arch they are `gst-plugins-good` and `gst-libav`, and Arch lists the first as optional. **Verified:** without it, a page that plays sound crashes.
+- **The `.deb` and AUR packages require WebKitGTK, `xdg-desktop-portal` and the media plugins.** On Debian and Ubuntu those are `gstreamer1.0-plugins-good` and `gstreamer1.0-libav`. On Arch they are `gst-plugins-good` and `gst-libav`, and Arch lists the first as optional. **Verified:** without it, a page that plays sound crashes.
 - **Third-party notices ship with the app.** The binary holds markdown-it, Prism and Mermaid, with Ghostty beside it. No Linux build shows their notices yet.
 
 ## Before a beta
