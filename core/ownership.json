@@ -157,9 +157,6 @@
         "apps/macos/Sources/ZenTerm/App/AgentStatusStep.swift": [
           "AgentStatusStep"
         ],
-        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
-          "CommandResultMessage"
-        ],
         "apps/macos/Sources/ZenTerm/Features/Agents/AgentAsk.swift": [
           "AgentAsk"
         ],
@@ -195,12 +192,10 @@
       },
       "linux": {
         "apps/linux/crates/zenterm-linux/src/features/machines/offline_gate.rs": [
-          "OfflineAction",
-          "OfflineNotices"
+          "OfflineAction"
         ],
         "apps/linux/crates/zenterm-linux/src/features/sidebar/workspace_order.rs": [
-          "new_workspace_machine",
-          "not_connected"
+          "new_workspace_machine"
         ],
         "apps/linux/crates/zenterm-linux/src/sync.rs": [
           "Reach"
@@ -269,7 +264,7 @@
       "ticket": "ZEN-1609",
       "rule": "How zen finds the pane, tab or workspace it names, and which a caller may reach",
       "core": "control",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "apps/macos/Sources/ZenTerm/App/ControlResponder.swift": [
           "locate",
@@ -278,9 +273,6 @@
         "apps/macos/Sources/ZenTerm/App/ControlResponder+Targets.swift": [
           "findOpenWorkspace",
           "unnamedClose"
-        ],
-        "apps/macos/Sources/ZenTerm/App/ControlResponder+Panes.swift": [
-          "checkSplit"
         ],
         "apps/macos/Sources/ZenTerm/App/PageCallerScope.swift": [
           "PageCallerScope"
@@ -364,6 +356,42 @@
         ],
         "apps/macos/Sources/ZenTerm/Features/Panes/PaneRearrangement.swift": [
           "actionToken"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1700",
+      "rule": "The notices in a window: their order, which counts down or repeats, a tab's card, when the desktop hears, which commands are refused, and their words",
+      "core": "notices",
+      "state": "moved",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Toasts/ToastVariant.swift": [
+          "ToastVariant"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Toasts/ToastPile.swift": [
+          "setUnfolded"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Toasts/ToastPresenter.swift": [
+          "armAutoDismiss"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/AttentionCard.swift": [
+          "dismissal"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/AgentNotifier.swift": [
+          "shouldPushNotification"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
+          "CommandResultMessage"
+        ],
+        "apps/macos/Sources/ZenTerm/App/WindowAttentionCoordinator.swift": [
+          "askOutranksTurnEnd"
+        ],
+        "apps/macos/Sources/ZenTerm/Services/Keyboard/KeyAction+Behavior.swift": [
+          "OverFloat"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Panes/PaneRearrangement.swift": [
+          "verb"
         ]
       },
       "linux": {}
@@ -549,6 +577,9 @@
       "mac": {
         "apps/macos/Sources/ZenTerm/App/ControlResponder+Move.swift": [
           "tabMoveRefusal"
+        ],
+        "apps/macos/Sources/ZenTerm/App/ControlResponder+Panes.swift": [
+          "checkSplit"
         ],
         "apps/macos/Sources/ZenTerm/App/ControlResponder+Rearrange.swift": [
           "nothingToChange"
@@ -1080,10 +1111,6 @@
         ],
         "apps/macos/Sources/ZenTerm/Features/Agents/AgentStateEngine.swift": [
           "AgentStateEngine"
-        ],
-        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
-          "deliberateStopCodes",
-          "isCrash"
         ]
       },
       "linux": {},
@@ -1094,6 +1121,28 @@
           "blockedStatus",
           "STOPPED_EXITS",
           "failedLately"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1707",
+      "rule": "Whether an agent that reports working has answered the person and only waits for commands it left running",
+      "core": "agents",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": null,
+      "rule": "The bridge's copy of whether an agent that reports working has answered the person",
+      "core": "agents",
+      "state": "pending",
+      "mac": {},
+      "linux": {},
+      "bridge": {
+        "bridge/model.mjs": [
+          "COMMANDS_LEFT",
+          "isTurnOver"
         ]
       }
     },
@@ -1316,11 +1365,14 @@
     }
   ],
   "platform": {
-    "apps/linux/crates/zenterm-linux/src/chrome/config_problems.rs": "sends config problems to desktop notifications",
+    "apps/linux/crates/zenterm-linux/src/chrome/config_problems.rs": "puts the core's config problems in one notice",
+    "apps/linux/crates/zenterm-linux/src/chrome/refusals.rs": "hands the window's focus, drawers and chords to the core's notice rules and returns the notice they give",
     "apps/linux/crates/zenterm-linux/src/features/panes/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
     "apps/linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
     "apps/linux/crates/zenterm-linux/src/features/mod.rs": "declares the feature folders",
     "apps/linux/crates/zenterm-linux/src/features/agents/mod.rs": "declares the agents modules",
+    "apps/linux/crates/zenterm-linux/src/features/agents/attention_cards.rs": "shows the card and the desktop notification the core's notice rules ask for, and their places and chords in this window",
+    "apps/linux/crates/zenterm-linux/src/features/agents/reports.rs": "turns zenterm-ghostty's events and the server's words into attention updates",
     "apps/linux/crates/zenterm-linux/src/features/machines/mod.rs": "declares the machines modules",
     "apps/linux/crates/zenterm-linux/src/features/nav_drag/mod.rs": "declares the nav_drag modules",
     "apps/linux/crates/zenterm-linux/src/features/pages/mod.rs": "declares the pages modules",
@@ -1334,8 +1386,10 @@
     "apps/linux/crates/zenterm-linux/src/features/pages/page_folders.rs": "runs the served folders' serve, watch and serve-again loop on GTK's main loop over zenterm-server's client. Its delays, timeout and hold set are the core's",
     "apps/linux/crates/zenterm-linux/src/features/pages/pages.rs": "makes and finds the WebKit page each page pane shows and keeps its address and token in the layout; where a page opens is the core's PaneTree and PaneFloor",
     "apps/linux/crates/zenterm-linux/src/chrome/symbols.rs": "maps saved SF Symbol and brand names to the icons the Linux app bundles",
+    "apps/linux/crates/zenterm-linux/src/control/handler.rs": "answers each control request with zen-server's calls and the GTK thread's shell; which relayed requests it refuses is the core's control rule",
     "apps/linux/crates/zenterm-linux/src/control/mod.rs": "listens on the control socket and runs each command on the GTK thread",
     "apps/linux/crates/zenterm-linux/src/control/pages.rs": "routes zen's page verbs to the GTK thread's pages and waits for their loads; what an address names and which pages a pane reaches are the core's pages and control rules",
+    "apps/linux/crates/zenterm-linux/src/control/scene.rs": "lists the GTK thread's panes, tabs and workspaces for a control request; which one an address names and which pages a pane reaches are the core's control rules",
     "apps/linux/crates/zenterm-linux/src/control/socket.rs": "binds the control socket, its folder's mode and the caller's uid",
     "apps/linux/crates/zenterm-linux/src/design_lint.rs": "a test that lints this crate's sources against the design system and copy rules",
     "apps/linux/crates/zenterm-linux/src/icon_outline.rs": "outlines stroked icons, because GTK's symbolic icon loader drops strokes",
@@ -1344,6 +1398,7 @@
     "apps/linux/crates/zenterm-linux/src/features/pages/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
     "apps/linux/crates/zenterm-linux/src/features/pages/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
     "apps/linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules",
+    "apps/linux/crates/zenterm-linux/src/client_server.rs": "answers the control socket's terminal questions over zenterm-server's client, and reads back whether a parent change whose reply was lost took, as the Mac's ParentCall does",
     "apps/linux/crates/zenterm-linux/src/server_documents.rs": "reads and writes the layout document over zenterm-server's client",
     "apps/ios/ZenTerm/Answer.swift": "the shape of an answer the bridge sends",
     "apps/ios/ZenTerm/AppModel.swift": "keeps the bridge the phone uses and the list and theme it last sent, and connects again when the line drops",

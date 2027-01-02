@@ -22,15 +22,6 @@ nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
         }
     }
 
-    // What Focus Mode has to end for, as its toast says it.
-    var verb: String {
-        switch self {
-        case .moveLeft, .moveRight, .moveUp, .moveDown: return "move a pane"
-        case .flipVertical, .flipHorizontal: return "flip panes"
-        case .equalize, .equalizeAll: return "equalize panes"
-        }
-    }
-
     // Nil when the layout has nothing for this to change.
     func applied(
         to tree: PaneTree, around leaf: PaneID, frames: [PaneID: CGRect], newSplit: () -> SplitID

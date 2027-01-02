@@ -2,8 +2,8 @@
 // `ToolFloatController.swift`, `ToolFloatLaunch.swift`, `ToolFloat.swift` and `PaneLaunchScript.swift`.
 
 use crate::chrome::{state::Shell, terminals::Foreground};
-use crate::features::sidebar::workspace_order::Refusal;
 use zenterm_core::naming::{command_name, is_interactive_shell};
+use zenterm_core::notices::{Notice, NoticeVariant};
 use zenterm_core::tool_float::{ConfigFloat, FloatPersistence};
 
 /// Where a toggle runs: the added machine of the workspace in front (`None` is this server's), the name the app
@@ -140,7 +140,8 @@ pub enum Settled {
     /// Another toggle came after it.
     Stale,
     Opened(Box<Opened>),
-    Refused(Refusal),
+    Refused(Notice),
+    MissingProgram(Notice),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -288,14 +289,11 @@ impl ToolFloats {
         if installed == Some(false)
             && let Some(refusal) = missing_refusal(&float.command, &place.machine_name)
         {
-            return Settled::Refused(refusal);
+            return Settled::MissingProgram(refusal);
         }
         if float.requires_git_repo && repo == Repo::Outside {
-            let pinned = place
-                .machine
-                .is_none()
-                .then_some(float.dir.as_deref())
-                .flatten();
+            let here = place.machine.is_none();
+            let pinned = float.dir.as_deref().filter(|_| here);
             return Settled::Refused(git_refusal(&float.title, pinned));
         }
         let anchor = anchor(&float, cwd.as_deref(), &repo);
@@ -453,16 +451,16 @@ fn standardized(path: &str) -> String {
 }
 
 /// The refusal of a `git:true` float outside a repository. `pinned` is its `dir:` on this machine.
-pub fn git_refusal(title: &str, pinned: Option<&str>) -> Refusal {
+pub fn git_refusal(title: &str, pinned: Option<&str>) -> Notice {
     let message = match pinned {
         Some(dir) => format!("This tool float is pinned to {dir}, which isn't a Git repository."),
         None => "This needs a Git repository. Run `git init` here, or open a folder that has one."
             .into(),
     };
-    Refusal {
+    Notice {
+        variant: NoticeVariant::Info,
         title: title.into(),
         message,
-        offline: None,
     }
 }
 
@@ -486,13 +484,13 @@ pub fn chip_programs(front: Option<&Foreground>, command: &str) -> [Option<Strin
 
 /// The Mac's `ToolFloatLaunch` notice for a command whose program `machine` does not have, `None` for a command whose
 /// program the shell must read.
-pub fn missing_refusal(command: &str, machine: &str) -> Option<Refusal> {
+pub fn missing_refusal(command: &str, machine: &str) -> Option<Notice> {
     let program = program(command)?;
     let name = program.rsplit('/').next().unwrap_or(program);
-    Some(Refusal {
+    Some(Notice {
+        variant: NoticeVariant::Warning,
         title: format!("{name} Isn't on {machine}"),
         message: format!("Install it on {machine} to use it in this workspace."),
-        offline: None,
     })
 }
 

@@ -1,3 +1,4 @@
+pub mod agents;
 mod characters;
 pub mod commands;
 pub mod config;
@@ -6,6 +7,7 @@ pub mod control;
 pub mod keymap;
 pub mod layout;
 pub mod naming;
+pub mod notices;
 pub mod pages;
 pub mod panes;
 pub mod storage;
@@ -22,6 +24,12 @@ uniffi::setup_scaffolding!();
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// The page that files a new issue about ZenTerm.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn new_issue_address() -> String {
+    "https://github.com/praxis-labs-io/zen-term/issues/new".to_string()
 }
 
 #[cfg(test)]

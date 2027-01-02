@@ -110,8 +110,8 @@ ended and how long it took. For an alert it keeps what Apple answered. It holds 
 - `connect-code.mjs` shows the code the app scans, and `qr-code.mjs` draws it.
 - The list: `server-feed.mjs` follows the server, `server-records.mjs` leaves out what a machine
   describes wrongly, `model.mjs` turns the rest into rows, and `home.mjs` lays them out.
-  `row-text.mjs` picks a row's words, `row-actions.mjs` what it takes, `program-icons.mjs` its icon, and `latest.mjs` what an
-  agent last did.
+  `addresses.mjs` takes the machine from a terminal's address. `row-text.mjs` picks a row's words, `row-actions.mjs` what it
+  takes, `program-icons.mjs` its icon, and `latest.mjs` what an agent last did.
 - An answer: `actions.mjs` checks it against the terminal as it is now, then sends it.
 - A screen: `screen.mjs` reads it, `screen-text.mjs` fits it to a phone, and `prompt.mjs` finds a Claude Code prompt and its
   choices. `painted.mjs` and `grid.mjs` draw a full-screen program, and `fitting.mjs` lends its terminal the phone's size.

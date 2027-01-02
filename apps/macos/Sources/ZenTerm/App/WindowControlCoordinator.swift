@@ -137,8 +137,8 @@ final class WindowControlCoordinator {
         }
     }
 
-    func panes(named name: String) -> [(tab: TabID, pane: PaneHandle)] {
-        tabs.flatMap { tab in panes(in: tab.id, of: tab.tab).filter { $0.record.name == name }.map { (tab.id, $0) } }
+    func terminals() -> [(tab: TabID, pane: PaneHandle)] {
+        tabs.flatMap { tab in panes(in: tab.id, of: tab.tab).map { (tab.id, $0) } }
     }
 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {

@@ -123,7 +123,7 @@ custom_rules:
     included: "(Sources|Tests)/.*\\.swift"
     regex: "@unchecked\\s+Sendable"
     match_kinds: [attribute.builtin, typeidentifier, identifier, keyword]
-    message: "The compiler stops checking this type: guard its state with OSAllocatedUnfairLock or an actor so Sendable is checked."
+    message: "The compiler stops checking this type: guard its state with a Mutex or an actor so Sendable is checked."
     severity: error
   nonisolated_unsafe:
     name: "nonisolated(unsafe)"

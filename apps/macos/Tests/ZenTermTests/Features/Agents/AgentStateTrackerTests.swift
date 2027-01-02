@@ -146,6 +146,16 @@ final class AgentStateTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.progress(of: id), "4;3", "the last program's busy reading ended this one's progress")
     }
 
+    func test_anAgentThatLeftACommandRunning_stillReportsWork_thoughItReadsIdle() {
+        let tracker = makeTracker()
+        tracker.noteStatus(
+            TerminalProgramStatus(state: .working, app: "claude-code", message: "1 shell still running"), of: id)
+        XCTAssertEqual(tracker.outcome(of: id, agentName: "claude").state, .idle)
+        XCTAssertEqual(tracker.reportingWork, [id])
+        tracker.noteStatus(TerminalProgramStatus(state: .done, app: "claude-code"), of: id)
+        XCTAssertEqual(tracker.reportingWork, [])
+    }
+
     func test_aDroppedSurface_startsOver() {
         let tracker = makeTracker()
         _ = tracker.publish(id, working())

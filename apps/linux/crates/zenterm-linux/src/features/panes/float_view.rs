@@ -6,13 +6,17 @@ use super::{
 };
 use crate::chrome::{
     brand::Brand,
-    notify::Notice,
+    refusals::OpenFloat,
     state::{Effect, Page, Slot},
     window::Window,
 };
 use gtk4::{Orientation::Vertical, prelude::*};
 use std::rc::Rc;
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
+use zenterm_core::{
+    commands::CommandId as C,
+    keymap::KeyAction as Action,
+    notices::{Notice, NoticeVariant, notice_terminal_failed},
+};
 
 // The Mac's `SidebarAgentItem.unnamedProcess`, for a float whose program has set no title.
 const UNNAMED: &str = "process";
@@ -68,13 +72,60 @@ impl Window {
         }
     }
 
-    /// Tells the user the Dock button did not dock, as the Mac's Dock Float toast does, until Linux has toasts.
+    /// Tells the user the Dock button did not dock, as the Mac's Dock Float toast does.
     pub fn dock_refused(&self, message: String) {
-        self.notifier.notify(&Notice {
-            pane: None,
-            summary: "Dock Float".into(),
-            body: message,
+        self.notices.tell(Notice {
+            variant: NoticeVariant::Warning,
+            title: "Dock Float".into(),
+            message,
         })
+    }
+
+    /// The float that covers the panes of the tab showing: a tool, Scratch or a float pane.
+    pub(crate) fn open_float(&self) -> Option<OpenFloat> {
+        let shell = self.shell.borrow();
+        if let Some(tool) = shell.tools.shown() {
+            let name = shell.tools.live(tool.pane)?.float.title.clone();
+            return Some(OpenFloat { pane: false, name });
+        }
+        let page = shell.page();
+        let pane = page.floating?;
+        let scratch = page.slot(pane) == Some(Slot::Scratch);
+        drop(shell);
+        let named = (!scratch).then(|| self.float_row(pane).1).flatten();
+        Some(OpenFloat {
+            pane: !scratch,
+            name: named.unwrap_or_else(|| "Scratch".into()),
+        })
+    }
+
+    /// Tells the user the terminal of `pane` did not start: a drawer or Scratch runs `close` now, and a pane waits for
+    /// its card's Close Pane or Retry.
+    pub(crate) fn pane_failed(
+        &self,
+        pane: i64,
+        close: impl Fn() + 'static,
+        retry: impl Fn() + 'static,
+    ) {
+        let shell = self.shell.borrow();
+        let slot = shell
+            .place_of(pane)
+            .and_then(|(space, tab)| shell.spaces[space].pages[&tab].slot(pane));
+        drop(shell);
+        if let Some(slot) = slot {
+            let name = match slot {
+                Slot::Bottom => "The bottom drawer",
+                Slot::Right => "The right drawer",
+                Slot::Scratch => "This tool float",
+            };
+            self.notices.tell(notice_terminal_failed(Some(name.into())));
+            return close();
+        }
+        self.notices.ask(
+            notice_terminal_failed(None),
+            ("Close Pane", close),
+            ("Retry", retry),
+        )
     }
 
     /// The header's close: a float pane's ends its program, and any other pane's runs Close Pane.

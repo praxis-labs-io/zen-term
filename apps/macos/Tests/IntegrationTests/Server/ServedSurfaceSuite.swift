@@ -31,7 +31,7 @@ class ServedSurfaceSuite: ServerSuite {
     }
 
     func mountedSurface(delegate: TerminalSurfaceDelegate?) -> GhosttySurface {
-        let surface = GhosttySurface()
+        let surface = GhosttySurface(screen: .alwaysOn)
         surface.delegate = delegate
         return host.mount(surface)
     }
@@ -71,4 +71,9 @@ class ServedSurfaceSuite: ServerSuite {
         }
         return found
     }
+}
+
+extension ScreenWatch {
+    // Awake and unlocked, whatever this Mac's own screen is.
+    static var alwaysOn: ScreenWatch { ScreenWatch(isAsleep: false, isLocked: false, power: NotificationCenter()) }
 }

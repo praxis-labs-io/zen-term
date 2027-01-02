@@ -22,7 +22,8 @@ JOB_PATHS = {
         "mise.toml",
         ".gitmodules",
     ],
-    # The bridge holds a copy of ZenTerm's program icons, and the iPhone app takes its icons from ZenTerm's.
+    # The bridge holds copies of ZenTerm's program icons and of its rule for a finished turn. The iPhone app takes its icons
+    # from ZenTerm's.
     "bridge": FILTER + [
         "bridge",
         "bin/phone-bridge",
@@ -30,6 +31,7 @@ JOB_PATHS = {
         "bin/tests/phone-bridge.mjs",
         PROCESS_ICON,
         ICONS,
+        "core/crates/zenterm-core/src/agents/turn_over_examples.json",
     ],
     "ios_app": FILTER + [
         "apps/ios",
@@ -45,6 +47,7 @@ UNTESTED = [
     "docs",
     "planning",
     ".agents",
+    ".claude/skills",
     "README.md",
     "ROADMAP.md",
     "AGENTS.md",

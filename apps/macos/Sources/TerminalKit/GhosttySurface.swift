@@ -9,6 +9,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         (TerminalSurfaceConfig, inout ghostty_surface_config_s, GhosttyExternalIO?) -> ghostty_surface_t?
 
     private let makeSurface: MakeSurface
+    private let screen: ScreenWatch?
     let hostView = GhosttyHostView()
     var surfacePtr: ghostty_surface_t?
     private var lastCwd: URL?
@@ -95,8 +96,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
         if let externalIO { externalIO.interrupt(done) } else { done(LocalForeground.interrupt(surfacePtr)) }
     }
 
-    init(makeSurface: @escaping MakeSurface = GhosttyApp.makeSurface) {
+    init(makeSurface: @escaping MakeSurface = GhosttyApp.makeSurface, screen: ScreenWatch? = nil) {
         self.makeSurface = makeSurface
+        self.screen = screen
         super.init()
         hostView.owner = self
         observeAppActive()
@@ -139,9 +141,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         hostView.surfacePtr = surfacePtr
         hostView.externalIO = externalIO
         if let surfacePtr { externalIO?.attach(surfacePtr) }
-        hostView.visibility = external.map { io in
-            MainActor.assumeIsolated { SurfaceVisibility(of: hostView, report: io.shown) }
-        }
+        hostView.visibility = external.map { .telling($0, about: hostView, on: screen) }
 
         guard surfacePtr != nil else {
             DispatchQueue.main.async { [weak self] in

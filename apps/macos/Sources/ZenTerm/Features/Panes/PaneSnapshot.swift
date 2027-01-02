@@ -2,6 +2,7 @@ import AppKit
 import ControlProtocol
 import PageKit
 import ScreenCaptureKit
+import TerminalKit
 import UniformTypeIdentifiers
 
 // ScreenCaptureKit on the app's own window: it needs no Screen Recording permission and keeps the terminal's Metal
@@ -99,7 +100,7 @@ enum PaneSnapshot {
             rect = chrome.convert(chrome.bounds, to: nil)
             (image, scale) = try await capture(filter)
         } catch {
-            throw cause(of: error, isScreenLocked: isScreenLocked())
+            throw cause(of: error, isScreenLocked: ScreenWatch.isScreenLocked())
         }
         guard isInShownTab(), isShowing(chrome, in: window) else { throw notShowing(token) }
         guard PaneGeometry.chrome(of: content) === chrome, chrome.convert(chrome.bounds, to: nil) == rect else {
@@ -140,12 +141,6 @@ enum PaneSnapshot {
     // On a locked screen whose display sleeps, macOS reports every window at 90% of its size and captures none.
     static func cause(of failure: any Error, isScreenLocked: Bool) -> any Error {
         isScreenLocked ? ScreenLocked() : failure
-    }
-
-    // AppKit reports no lock state, and CoreGraphics exports no constant for this key.
-    static func isScreenLocked() -> Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     // macOS reports a resized window's old size for a moment, so the two sizes are measured again before that fails.

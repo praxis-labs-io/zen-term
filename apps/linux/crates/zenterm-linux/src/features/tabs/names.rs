@@ -1,12 +1,16 @@
 // The names the chrome and `zen list` show for tabs and workspaces, read live from what each terminal reports.
 
 use crate::chrome::{
-    state::{Page, Space},
+    state::{Page, Shell, Space},
     terminals::{Foreground, TerminalReports},
 };
-use crate::features::agents::attention::AttentionTracker;
+use crate::features::agents::{
+    attention::{AgentState, AttentionTracker},
+    reports::{Report, Update},
+};
 use std::sync::OnceLock;
 use zenterm_core::{
+    agents::is_turn_over,
     layout::Terminal,
     naming::{self, AgentFacts, FocusedPane, ForegroundFacts, TerminalFacts, WorkspaceFacts},
 };
@@ -45,6 +49,38 @@ impl<'a> Names<'a> {
     /// The `zen.pane` label of the terminal that started the one at `address`.
     pub fn parent_label(&self, address: &str) -> Option<i64> {
         self.reports.parent_label(address)
+    }
+
+    /// `update` as `pane` shows it: done once an agent the person started has only its commands left to run.
+    pub fn shown(&self, shell: &Shell, pane: i64, update: Update) -> Update {
+        match update {
+            Update::Report(report)
+                if report.state == AgentState::Working
+                    && is_turn_over(&report.app, &report.message, self.has_parent(shell, pane)) =>
+            {
+                Update::Report(Report {
+                    state: AgentState::Done,
+                    ..report
+                })
+            }
+            update => update,
+        }
+    }
+
+    fn has_parent(&self, shell: &Shell, pane: i64) -> bool {
+        let Some((space, tab)) = shell.place_of(pane) else {
+            return false;
+        };
+        let terminal = &shell.spaces[space].pages[&tab].terminals[&pane];
+        let reported = terminal
+            .terminal
+            .as_deref()
+            .and_then(|a| self.reports.get(a));
+        terminal
+            .record
+            .as_ref()
+            .is_some_and(|record| record.parent.is_some())
+            || reported.is_some_and(|reported| reported.parent.is_some())
     }
 
     // A focused drawer or float never names the tab, as on the Mac, whose canvas keeps its focused leaf.

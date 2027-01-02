@@ -184,7 +184,7 @@ pub fn parse_config(
 const FORMER_CURSOR_SHADERS: [&str; 2] = ["cursor_warp", "cursor_tail"];
 
 // Settings the Linux app does not read yet. It says nothing about a line that sets one, even to a bad value.
-const NOT_ON_LINUX: [&str; 26] = [
+const NOT_ON_LINUX: [&str; 22] = [
     "macos-option-as-alt",
     "font-thicken",
     "cursor-shader",
@@ -195,10 +195,6 @@ const NOT_ON_LINUX: [&str; 26] = [
     "max-drawer-fraction",
     "hide-toolbar-buttons",
     "favorite-commands",
-    "agent-notifications",
-    "attention-toast",
-    "completion-toast",
-    "toast-duration",
     "keep-awake-display",
     "keep-awake-battery-stop",
     "keep-awake-grace",

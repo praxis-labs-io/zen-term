@@ -1079,6 +1079,25 @@ fn failure_kind(error: &glib::Error) -> Reading {
 /// The address `typed` names, as the Mac's `TypedAddress` reads it from `folder`, or why it names none. A file on this
 /// machine answers its `file:` address, which `load_address` serves from its folder.
 pub fn typed_address(typed: &str, folder: Option<&str>) -> Result<String, String> {
+    match read_typed(typed, folder)? {
+        Typed::Page(address) | Typed::Search(address) => Ok(address),
+    }
+}
+
+/// The address of the page `typed` names, as `typed_address` reads it, or none when it would only run a search.
+pub fn named_page(typed: &str, folder: Option<&str>) -> Option<String> {
+    match read_typed(typed, folder) {
+        Ok(Typed::Page(address)) => Some(address),
+        _ => None,
+    }
+}
+
+enum Typed {
+    Page(String),
+    Search(String),
+}
+
+fn read_typed(typed: &str, folder: Option<&str>) -> Result<Typed, String> {
     let home = glib::home_dir().to_string_lossy().into_owned();
     let read = read_typed_page(typed, &PageFiles::Here { home }, true);
     let file = read.file.map(|path| match folder {
@@ -1087,7 +1106,7 @@ pub fn typed_address(typed: &str, folder: Option<&str>) -> Result<String, String
     });
     if let Some(file) = file.filter(|path| path.is_file()) {
         return glib::filename_to_uri(&file, None)
-            .map(String::from)
+            .map(|address| Typed::Page(address.into()))
             .map_err(|e| e.message().to_string());
     }
     if let Some(address) = read.address
@@ -1096,10 +1115,10 @@ pub fn typed_address(typed: &str, folder: Option<&str>) -> Result<String, String
         if read.needs_host && uri.host().is_none_or(|host| host.is_empty()) {
             return Err(PageRefusal::NoHost.message());
         }
-        return Ok(address);
+        return Ok(Typed::Page(address));
     }
     match read.otherwise {
-        PageFallback::Search { address } => Ok(address),
+        PageFallback::Search { address } => Ok(Typed::Search(address)),
         PageFallback::Refused { refusal } => Err(refusal.message()),
     }
 }

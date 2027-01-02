@@ -531,11 +531,19 @@ fn a_relayed_request_acts_on_no_pane_here_and_a_local_close_still_closes() {
         let reply = rig.send_relayed("pro/t2", cmd, args);
         assert_eq!(reply["error"]["code"], "refused", "{cmd}: {reply}");
     }
-    let open = rig.send_relayed("pro/t2", "page.open", json!({"address": "https://a.test"}));
-    assert_eq!(
-        open["error"]["message"],
-        "ZenTerm for Linux does not have page.open yet."
-    );
+    for (cmd, args) in [
+        ("page.open", json!({"address": "https://a.test"})),
+        (
+            "page.open",
+            json!({"address": "https://a.test", "pane": "t8"}),
+        ),
+        ("page.resize", json!({"pane": "t8", "width": 390})),
+        ("pane.snapshot", json!({"pane": "t8"})),
+    ] {
+        let reply = rig.send_relayed("pro/t2", cmd, args);
+        let missing = format!("ZenTerm for Linux does not have {cmd} yet.");
+        assert_eq!(reply["error"]["message"], missing);
+    }
     assert_eq!(tabs(&rig.view()).len(), 1);
     assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 2);
     assert!(rig.server.kills.lock().unwrap().is_empty());
@@ -738,6 +746,7 @@ fn an_action_runs_like_its_shortcut() {
     let listed = missing["message"].as_str().unwrap();
     assert!(listed.contains("split_vertical"), "{listed}");
     assert!(!listed.contains("open_settings"), "{listed}");
+    assert!(!listed.contains("open_page"), "{listed}");
     let pending = rig.refused("action", json!({"name": "open_settings"}));
     assert_eq!(pending["code"], "refused");
     assert_eq!(rig.world.lock().unwrap().changes.len(), 1);
@@ -1588,9 +1597,101 @@ fn a_page_opened_with_a_name_lists_its_name_and_opener_and_answers_to_the_name()
     assert_eq!(closed["ok"], true, "{closed}");
 }
 
-#[test]
-fn a_caller_no_pane_holds_still_closes_a_terminal() {
+// Panes t2 and t3, each with a helper named review: t4 is t2's and t5 is t3's.
+fn two_parents_with_a_helper_named_review() -> Rig {
     let mut rig = Rig::new();
+    let helper =
+        |parent: &str| json!({"zen.place": "tab", "zen.name": "review", "zen.parent": parent});
+    for (address, token, labels) in [
+        ("t2", 2, json!({"zen.place": "tab"})),
+        ("t3", 3, json!({"zen.place": "tab"})),
+        ("t4", 4, helper("t2")),
+        ("t5", 5, helper("t3")),
+    ] {
+        rig.zen_terminal(address, token, labels);
+        rig.ok("pane.place", json!({"pane": address}));
+    }
+    rig
+}
+
+#[test]
+fn a_name_two_panes_have_reaches_the_callers_own() {
+    let mut rig = two_parents_with_a_helper_named_review();
+    for (caller, own) in [(2, 4), (3, 5)] {
+        let focused = rig.send_as(caller, "pane.focus", json!({"pane": "review"}));
+        assert_eq!(focused["ok"], true, "{focused}");
+        let world = rig.world.lock().unwrap();
+        let page = world.shell.page();
+        assert_eq!(page.terminals[&page.focus].pane, Some(own));
+    }
+    let stranger = rig.send_as(1, "pane.focus", json!({"pane": "review"}));
+    assert_eq!(stranger["error"]["code"], "ambiguous", "{stranger}");
+    assert_eq!(stranger["error"]["message"], "2 panes are named review.");
+}
+
+#[test]
+fn a_helper_lists_the_pane_that_started_it() {
+    let mut rig = two_parents_with_a_helper_named_review();
+    let parents: Vec<_> = tabs(&rig.view())
+        .iter()
+        .map(|tab| tab["panes"][0]["parent"].clone())
+        .collect();
+    assert_eq!(json!(parents), json!([null, null, null, 2, 3]));
+}
+
+#[test]
+fn a_close_finds_by_name_only_a_pane_the_caller_started() {
+    let mut rig = two_parents_with_a_helper_named_review();
+    let closed = rig.send_as(2, "pane.close", json!({"pane": "review"}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t4"]);
+    let again = rig.send_as(2, "pane.close", json!({"pane": "review"}));
+    assert_eq!(again["error"]["code"], "refused", "{again}");
+    assert_eq!(
+        again["error"]["message"],
+        "You started no pane named review. Pane t5 has that name. Name it by its address."
+    );
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t4"]);
+    let addressed = rig.send_as(2, "pane.close", json!({"pane": "t5"}));
+    assert_eq!(addressed["ok"], true, "{addressed}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t4", "t5"]);
+}
+
+#[test]
+fn a_close_finds_by_name_the_callers_helper_on_another_machine() {
+    let mut rig = rig_with_a_peer();
+    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    for (address, token, name, parent) in [
+        ("air/t8", 41, "mine", "core-1/t1"),
+        ("air/t9", 42, "theirs", "core-2/t1"),
+    ] {
+        let labels = json!({"zen.place": "tab", "zen.name": name, "zen.parent": parent});
+        rig.zen_terminal(address, token, labels);
+        rig.ok("pane.place", json!({"pane": address}));
+    }
+    let shown = |rig: &mut Rig, token: i64| {
+        let view = rig.view();
+        let spaces = view["windows"][0]["workspaces"].as_array().unwrap().clone();
+        let tabs = spaces.iter().flat_map(|s| s["tabs"].as_array().unwrap());
+        let mut panes = tabs.flat_map(|t| t["panes"].as_array().unwrap());
+        panes.find(|p| p["token"] == token).unwrap()["parent"].clone()
+    };
+    assert_eq!(shown(&mut rig, 41), 1);
+    assert_eq!(shown(&mut rig, 42), Value::Null);
+    let closed = rig.send_as(1, "pane.close", json!({"pane": "mine"}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    let theirs = rig.send_as(1, "pane.close", json!({"pane": "theirs"}));
+    assert_eq!(theirs["error"]["code"], "refused", "{theirs}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["air/t8"]);
+}
+
+#[test]
+fn a_caller_no_pane_holds_still_closes_a_terminal_and_focuses_a_page() {
+    let mut rig = served_rig();
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, None, args, 40), Ok(40));
+    let focused = rig.send_as(77, "pane.focus", json!({"pane": 40}));
+    assert_eq!(focused["ok"], true, "{focused}");
     rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
     rig.ok("pane.place", json!({"pane": "t8"}));
     let closed = rig.send_as(77, "pane.close", json!({"pane": 32}));

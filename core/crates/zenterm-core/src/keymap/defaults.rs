@@ -74,6 +74,7 @@ const MAC: &[(&str, C)] = &[
 ];
 
 // The desktop takes Super chords, and a terminal program needs its control characters and Alt+letters.
+// Increase Font Size has three because + needs Shift on a US keyboard and is a key of its own on others.
 const LINUX: &[(&str, C)] = &[
     ("alt+left", C::NavLeft),
     ("alt+right", C::NavRight),
@@ -125,10 +126,27 @@ const LINUX: &[(&str, C)] = &[
     ("ctrl+shift+\\", C::ToggleRightDrawer),
     ("ctrl+shift+f", C::ToggleSearch),
     ("ctrl+=", C::IncreaseFontSize),
+    ("ctrl+shift+=", C::IncreaseFontSize),
+    ("ctrl+plus", C::IncreaseFontSize),
     ("ctrl+-", C::DecreaseFontSize),
     ("ctrl+0", C::ResetFontSize),
     ("ctrl+,", C::OpenSettings),
     ("ctrl+shift+,", C::ReloadConfig),
+    ("shift+home", C::ScrollToTop),
+    ("shift+end", C::ScrollToBottom),
+    ("shift+page_up", C::ScrollPageUp),
+    ("shift+page_down", C::ScrollPageDown),
+    ("ctrl+alt+s", C::ScrollToSelection),
+    ("ctrl+shift+up", C::JumpToPreviousPrompt),
+    ("ctrl+shift+down", C::JumpToNextPrompt),
+    ("alt+shift+k", C::ClearScreen),
+    ("ctrl+alt+a", C::SelectAll),
+    ("alt+shift+v", C::PasteSelection),
+    ("ctrl+shift+j", C::WriteScreenFile),
+    ("alt+shift+j", C::WriteScreenFileCopy),
+    ("alt+shift+o", C::WriteScreenFileOpen),
+    ("ctrl+shift+.", C::DismissToast),
+    ("alt+shift+.", C::DismissAllToasts),
 ];
 
 /// The default shortcuts of one app.
@@ -280,10 +298,27 @@ mod tests {
             ("shift+insert", "paste_from_clipboard"),
             ("ctrl+shift+f", "toggle_search"),
             ("ctrl+=", "increase_font_size"),
+            ("ctrl+shift+=", "increase_font_size"),
+            ("ctrl+plus", "increase_font_size"),
             ("ctrl+-", "decrease_font_size"),
             ("ctrl+0", "reset_font_size"),
             ("ctrl+,", "open_settings"),
             ("ctrl+shift+,", "reload_config"),
+            ("shift+home", "scroll_to_top"),
+            ("shift+end", "scroll_to_bottom"),
+            ("shift+page_up", "scroll_page_up"),
+            ("shift+page_down", "scroll_page_down"),
+            ("ctrl+alt+s", "scroll_to_selection"),
+            ("ctrl+shift+up", "jump_to_previous_prompt"),
+            ("ctrl+shift+down", "jump_to_next_prompt"),
+            ("alt+shift+k", "clear_screen"),
+            ("ctrl+alt+a", "select_all"),
+            ("alt+shift+v", "paste_selection"),
+            ("ctrl+shift+j", "write_screen_file"),
+            ("alt+shift+j", "write_screen_file_copy"),
+            ("alt+shift+o", "write_screen_file_open"),
+            ("ctrl+shift+.", "dismiss_toast"),
+            ("alt+shift+.", "dismiss_all_toasts"),
         ]
         .into_iter()
         .map(|(spec, token)| {

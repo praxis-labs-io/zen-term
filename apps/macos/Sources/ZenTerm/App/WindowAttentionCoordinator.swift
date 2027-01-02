@@ -7,6 +7,9 @@ import TabKit
 import TerminalKit
 
 import struct ZenTermCore.GeneralConfig
+import func ZenTermCore.noticeCardTail
+import func ZenTermCore.noticeCardTitle
+import func ZenTermCore.noticeReachesDesktop
 
 @MainActor
 final class WindowAttentionCoordinator {
@@ -18,7 +21,6 @@ final class WindowAttentionCoordinator {
     let attention = AttentionStore()
     private let agents = AgentRoster()
     let agentStates = AgentStateTracker(clock: WindowController.clock)
-    private static let commandCompletionThreshold: TimeInterval = 10
     // The poll can see an agent exit before its result arrives, and only the result can tell a crash.
     private var exitsAwaitingResult: Set<SurfaceID> = []
     private var processBusy = BusyFallWatch()
@@ -64,9 +66,10 @@ final class WindowAttentionCoordinator {
         renderAgents()
     }
 
+    // A relaunched pane can hear its agent's report before the label that names its parent.
     func recordLoaded(_ surface: SurfaceID, _ record: PaneRecord) {
         unseenTurnEnds.labelsLoaded(surface, turnUnseen: record.turnUnseen)
-        renderAgents()
+        if !deriveAgentState(surface) { renderAgents() }
     }
 
     func dropAgent(_ surface: SurfaceID) {
@@ -86,7 +89,7 @@ final class WindowAttentionCoordinator {
     func registeredTab(for surface: SurfaceID) -> TabID? { attention.tab(of: surface) }
     func move(_ surface: SurfaceID, to tab: TabID) { attention.move(surface, to: tab) }
 
-    var workingAgents: Set<SurfaceID> { attention.working }
+    var workingAgents: Set<SurfaceID> { attention.working.union(agentStates.reportingWork.filter(runsAgent)) }
 
     func runsAgent(_ surface: SurfaceID) -> Bool { agents.live(surface) != nil }
 
@@ -124,8 +127,9 @@ final class WindowAttentionCoordinator {
     }
 
     private func attentionTitle(of id: TabID) -> String {
-        guard owner.workspaces.count > 1, let workspace = owner.workspace(of: id) else { return owner.title(of: id) }
-        return "\(workspace.name): \(owner.title(of: id))"
+        guard let workspace = owner.workspace(of: id) else { return owner.title(of: id) }
+        return noticeCardTitle(
+            tab: owner.title(of: id), workspace: workspace.name, workspaces: UInt64(owner.workspaces.count))
     }
 
     // A hidden Scratch can ask for input while a different tab is active.
@@ -200,7 +204,7 @@ final class WindowAttentionCoordinator {
         surface.map { agents.setMessage($0, message) }
         renderAgents()
         guard !seen else { return }
-        presentAttentionCard(.waiting, for: id, address: address, message: message, surface: surface)
+        presentAttentionCard(.ask, for: id, address: address, message: message, surface: surface)
     }
 
     private struct CardAddress {
@@ -212,7 +216,7 @@ final class WindowAttentionCoordinator {
     private func floatCardAddress(_ spec: ToolFloat, owner tabOwner: TabID?, target: TabID) -> CardAddress {
         CardAddress(
             title: { [weak self] in tabOwner == nil ? spec.title : self?.attentionTitle(of: target) ?? spec.title },
-            titleTail: tabOwner == nil ? nil : ": \(spec.title)",
+            titleTail: tabOwner == nil ? nil : noticeCardTail(place: .toolFloat(title: spec.title)),
             destination: CardDestination(
                 shortcut: { CommandCatalog.spec(for: .toggleFloat(spec.id)).shortcut },
                 open: { [weak owner] in
@@ -244,7 +248,7 @@ final class WindowAttentionCoordinator {
 
     private func pushBanner(for id: TabID, address: CardAddress, message: String) {
         guard
-            AgentNotifier.shouldPushNotification(
+            noticeReachesDesktop(
                 appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications)
         else { return }
         AgentNotifier.shared.notify(
@@ -296,22 +300,16 @@ final class WindowAttentionCoordinator {
     private func raiseAskCard(_ surface: SurfaceID, in id: TabID, message: String) {
         let address = cardAddress(of: surface, in: id)
         pushBanner(for: id, address: address, message: message)
-        presentAttentionCard(.waiting, for: id, address: address, message: message, surface: surface)
+        presentAttentionCard(.ask, for: id, address: address, message: message, surface: surface)
     }
 
     private func finishTurn(_ surface: SurfaceID) {
         guard let tab = tab(of: surface) else { return }
         attention.endTurn(surface, seen: isSeen(surface, in: tab))
-        guard attention.agentWait(of: surface) == .turnEnd, !askOutranksTurnEnd(in: tab) else { return }
+        guard attention.agentWait(of: surface) == .turnEnd else { return }
         presentAttentionCard(
-            .waiting, for: tab, address: cardAddress(of: surface, in: tab), message: AttentionToasts.turnEndMessage,
+            .turnEnd, for: tab, address: cardAddress(of: surface, in: tab), message: AttentionToasts.turnEndMessage,
             surface: surface)
-    }
-
-    // A tab shows one card, and a finished turn is never worth more than a question whose card is up or off.
-    private func askOutranksTurnEnd(in tab: TabID) -> Bool {
-        guard let surface = noticeSurfaces[tab] ?? nil, attention.agentWait(of: surface) == .ask else { return false }
-        return attentionCards[tab] != nil || GeneralConfig.current.attentionToast == .off
     }
 
     func commandFinished(surface: SurfaceID?, id: TabID, result: TerminalCommandResult) {
@@ -321,16 +319,15 @@ final class WindowAttentionCoordinator {
             surface.map { coordinator.agentStates.endProgress(of: $0) }
             if let surface, coordinator.isProcessPane(surface) { coordinator.processFinished(surface) }
             let crashedAgent = surface.map { coordinator.agentExited($0, in: id, result: result) } ?? false
-            guard !crashedAgent, !coordinator.isSeen(surface, in: id),
-                result.duration >= Self.commandCompletionThreshold,
+            let end = result.end
+            guard !crashedAgent, !coordinator.isSeen(surface, in: id), end.long,
                 coordinator.attention.state(tab: id) != .waiting
             else { return }
 
             surface.map { coordinator.attention.record($0, .completed, seen: false) }
             coordinator.presentAttentionCard(
-                .completed(result.exitCode.map { $0 == 0 ? .positive : .warning } ?? .positive), for: id,
-                address: coordinator.paneCardAddress(surface, in: id), message: CommandResultMessage.text(for: result),
-                surface: surface)
+                .completed(end.variant), for: id, address: coordinator.paneCardAddress(surface, in: id),
+                message: end.message, surface: surface)
             coordinator.renderAttention()
         }
     }
@@ -401,10 +398,9 @@ final class WindowAttentionCoordinator {
             let moved = coordinator.deriveAgentState(surface)
             if let status {
                 coordinator.agents.setMessage(surface, status.message)
-                coordinator.unseenTurnEnds.reported(surface, status.state)
+                coordinator.unseenTurnEnds.reported(surface, coordinator.agentStates.state(of: surface))
             }
-            let step = AgentStatusStep(previous: previous, status: status)
-            if !moved, step.asksAgain { coordinator.raiseAsk(surface) }
+            if !moved, AgentStatusStep(previous: previous, status: status).asksAgain { coordinator.raiseAsk(surface) }
             coordinator.renderAgents()
         }
     }
@@ -412,7 +408,7 @@ final class WindowAttentionCoordinator {
     @discardableResult
     private func deriveAgentState(_ surface: SurfaceID) -> Bool {
         guard let agent = agents.agents[surface] else { return false }
-        let outcome = agentStates.outcome(of: surface, agentName: agent.name)
+        let outcome = agentStates.outcome(of: surface, agentName: agent.name, hasParent: hasParent(surface))
         let wasHolding = agentStates.isHoldingIdle(surface)
         let wasBlocked = agentStates.state(of: surface) == .blocked
         guard let next = agentStates.publish(surface, outcome) else {
@@ -459,7 +455,7 @@ final class WindowAttentionCoordinator {
         let address = cardAddress(of: surface, in: tab)
         pushBanner(for: tab, address: address, message: message)
         guard !seen else { return }
-        presentAttentionCard(.waiting, for: tab, address: address, message: message, surface: surface)
+        presentAttentionCard(.ask, for: tab, address: address, message: message, surface: surface)
     }
 
     // A window float belongs to no tab, so it asks from whichever tab is showing it.
@@ -480,11 +476,12 @@ final class WindowAttentionCoordinator {
     private func presentAttentionCard(
         _ card: AttentionCard, for id: TabID, address: CardAddress, message: String, surface: SurfaceID?
     ) {
+        let asking = (noticeSurfaces[id] ?? nil).map { attention.agentWait(of: $0) == .ask } ?? false
+        guard let leaves = card.leaves(asking: asking, cardUp: attentionCards[id] != nil) else { return }
         let title = address.title
         let content = card.toast(title: title(), titleTail: address.titleTail, message: message)
-        let dismissal = card.dismissal(in: GeneralConfig.current)
         noticeSurfaces.updateValue(surface, forKey: id)
-        guard dismissal != .off else { return }
+        guard leaves != .off else { return }
         if let old = attentionCards[id] { owner.toasts.dismiss(old) }
         let destination =
             address.destination
@@ -496,7 +493,7 @@ final class WindowAttentionCoordinator {
             open: destination.open)
         attentionCards[id] = mountAttentionToast(
             for: id, surface: surface, content: content, title: title, actions: actions,
-            autoDismiss: dismissal == .auto)
+            autoDismiss: leaves == .auto)
     }
 
     private func drawerEdge(of surface: SurfaceID?, in id: TabID) -> DrawerEdge? {
@@ -508,7 +505,7 @@ final class WindowAttentionCoordinator {
 
     // The part of a card's title naming the drawer that asked, after its tab's name.
     private func drawerTail(_ edge: DrawerEdge?) -> String? {
-        edge.map { $0 == .right ? ": right drawer" : ": bottom drawer" }
+        edge.flatMap { noticeCardTail(place: $0 == .right ? .rightDrawer : .bottomDrawer) }
     }
 
     // Switch on a drawer's card opens the drawer, in its own tab: selecting a tab you are already in does nothing.
@@ -619,10 +616,10 @@ final class WindowAttentionCoordinator {
     // Only a named agent's crash asks; any other exit lands as a command finishing.
     private func agentExited(_ surface: SurfaceID, in id: TabID, result: TerminalCommandResult) -> Bool {
         guard let agent = agents.agents[surface] else { return false }
-        let message = CommandResultMessage.text(for: result)
+        let message = result.end.message
         exitsAwaitingResult.remove(surface)
         agents.markExited(surface, message: message)
-        let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
+        let crashed = agent.name != nil && result.end.crashed
         if crashed {
             let seen = isSeen(surface, in: id)
             dropTurnEnd(of: surface)
@@ -665,9 +662,8 @@ final class WindowAttentionCoordinator {
     }
 
     // Unlisted too: a pane with no agent above it can gain one later, and must not return as live.
-    private func isProcessPane(_ surface: SurfaceID) -> Bool {
-        agents.agents[surface] == nil && panesBySurface()[surface]?.record.parent != nil
-    }
+    private func isProcessPane(_ surface: SurfaceID) -> Bool { agents.agents[surface] == nil && hasParent(surface) }
+    private func hasParent(_ surface: SurfaceID) -> Bool { panesBySurface()[surface]?.record.parent != nil }
 
     private func processFinished(_ surface: SurfaceID) {
         exitedProcesses.insert(surface)
@@ -712,6 +708,7 @@ final class WindowAttentionCoordinator {
         owner.sidebar.markShownAgent(shownSurface)
         (owner.modal?.overlay as? AgentPickerOverlay)?.show(items, machines: owner.machineNames, onScreen: shownSurface)
         renderTabChips(agents: items)
+        owner.onWorkingAgentsChanged?()
     }
 
     func agentItems() -> [SidebarAgentItem] {

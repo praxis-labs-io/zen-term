@@ -115,7 +115,8 @@ final class TabRearrangeTests {
             #expect(tab.isZoomed)
             #expect(layout == "[a b {c d}]")
         }
-        let expectedMessages = Set(PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.verb).message })
+        let expectedMessages = Set(
+            PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.command)?.message })
         #expect(mounted.toasts.allSatisfy { $0.title == "Focus Mode" })
         #expect(Set(mounted.focusModeToasts.map(\.message)) == expectedMessages)
     }
@@ -221,7 +222,7 @@ final class TabRearrangeTests {
         let toasts =
             [PaneRearrangeRefusal.tooSmall, .drawer].map {
                 TabController.rearrangeRefusedToast($0, .equalizeAll)
-            } + PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.verb) }
+            } + PaneRearrangement.allCases.compactMap { TabController.zoomBlockedToast($0.command) }
             + docks.map(\.toast)
             + sequence(first: PaneMove.Refusal.float, next: Self.moveRefusal(after:)).map(\.toast)
         for line in toasts.compactMap(\.message).flatMap({ $0.split(separator: "\n") }) {

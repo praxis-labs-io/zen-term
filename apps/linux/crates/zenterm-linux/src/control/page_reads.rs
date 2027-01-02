@@ -4,7 +4,7 @@
 use super::{
     handler::{Handler, Main, Server},
     ops::Terminals,
-    pages::{find_page, reach},
+    pages::find_page,
     scene::{At, Scene, error},
 };
 use crate::features::{
@@ -24,7 +24,7 @@ use std::{
 use zenterm_core::{
     control::{
         ControlError, ControlErrorCode as Code, ControlRequest, ControlWire, ListPane,
-        PageConsoleResult, PageEvalResult, PageResult, PaneAddress, WaitReason, WaitResult,
+        PageConsoleResult, PageEvalResult, PageResult, WaitReason, WaitResult,
     },
     pages::{page_eval_failure_message, page_message_wait_refusal, page_read_failure_message},
 };
@@ -135,9 +135,7 @@ pub fn wait<S: Server, M: Main>(
     };
     let token = waiting.token;
     let listed = handler.main.call(Box::new(move |sc| {
-        let at = sc
-            .find_pane(&PaneAddress::Token(token), &Terminals::new())
-            .ok()?;
+        let at = sc.pane_of(token)?;
         Some(sc.list_pane(at, &Terminals::new()))
     }))?;
     let mut result = waited(listed.unwrap_or(waiting.listed));
@@ -175,13 +173,8 @@ fn shown(
     facts: &Terminals,
     act: &str,
 ) -> Result<(At, i64, Rc<PageSurface>), ControlError> {
-    let (at, token) = located(sc, req, facts)?;
+    let (at, token) = find_page(sc, req, facts)?;
     Ok((at, token, loaded(at, token, act)?))
-}
-
-fn located(sc: &Scene, req: &ControlRequest, facts: &Terminals) -> Result<(At, i64), ControlError> {
-    reach(sc, req, facts)?;
-    find_page(sc, req, facts)
 }
 
 fn loaded(at: At, token: i64, act: &str) -> Result<Rc<PageSurface>, ControlError> {
@@ -365,15 +358,14 @@ fn start_wait(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<Waiting, ControlError> {
-    let (at, token) = located(sc, req, facts)?;
+    let (at, token) = find_page(sc, req, facts)?;
     if req.args.url.is_none() {
         let parent = sc.page(at).terminals[&at.pane]
             .record
             .as_ref()
             .and_then(|record| record.parent);
         let caller = req.caller.as_ref().and_then(|caller| caller.pane);
-        let parent_open =
-            parent.is_some_and(|parent| sc.find_pane(&PaneAddress::Token(parent), facts).is_ok());
+        let parent_open = parent.is_some_and(|parent| sc.pane_of(parent).is_some());
         if let Some(refusal) = page_message_wait_refusal(token, parent, caller, parent_open) {
             return Err(error(Code::Refused, refusal));
         }

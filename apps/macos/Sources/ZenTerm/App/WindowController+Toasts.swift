@@ -1,22 +1,17 @@
 import Foundation
 import PaneKit
+import ZenTermCore
 
 // The window's toast copy, built here so the Component Gallery shows what the app shows.
 extension WindowController {
     static func floatBlockedToast(isPane: Bool, name: String?) -> ToastContent {
-        isPane
-            ? ToastContent(
-                variant: .info, title: "Float Pane",
-                message: "\(name ?? "This float pane") is open. Close it to get back to your panes.")
-            : ToastContent(
-                variant: .info, title: "Tool Float",
-                message: "\(name ?? "This tool") is open. Close it to get back to your panes.")
+        ToastContent(noticeFloatOpen(pane: isPane, name: name))
     }
 
-    static func sidebarHint(for direction: Direction, sidebarDocked: Bool) -> String? {
-        guard direction == .left, !sidebarDocked else { return nil }
+    static func sidebarHint(for direction: PaneKit.Direction, sidebarDocked: Bool) -> String? {
         let chord = CommandCatalog.spec(for: .command(.toggleSidebar)).shortcut
-        return chord.isEmpty ? nil : "Press \(chord) to show the sidebar."
+        return noticeSidebarHint(
+            direction: direction.shared, sidebarShown: sidebarDocked, chord: chord.isEmpty ? nil : chord)
     }
 
     // Keyed by the refusal, so a row refused for another reason still says why inside the throttle.

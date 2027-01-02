@@ -525,7 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         menuBar?.agentsChanged(anyWaiting: !serverAgents.waiting.isEmpty)
         windowlessAsks.agentsChanged(
             serverAgents, windowless: windows.isEmpty,
-            pushes: AgentNotifier.shouldPushNotification(
+            pushes: noticeReachesDesktop(
                 appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications))
     }
 
@@ -1138,7 +1138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func menuBarContents() async -> MenuBarContents? {
         guard let server = terminalServer, ownsServerTerminals else { return .nothingRunning }
         guard let live = try? await server.liveTerminals(onEveryMachine: true) else { return nil }
-        let reports = menuBarAgentAges.reports(serverAgents.records, now: Date(), windowOpen: !windows.isEmpty)
+        let reports = menuBarAgentAges.reports(
+            serverAgents.records, live: live, now: Date(), windowOpen: !windows.isEmpty)
         let layout =
             windows.isEmpty ? windowlessLayout : windows.flatMap { $0.layout(address: { server.address(of: $0) }) }
         return MenuBarContents(layout: layout, live: live, reports: reports, machines: server.machines)

@@ -224,9 +224,10 @@
 
 # ─── Notifications ───────────────────────────────────────────────────────────
 
-# Post a macOS banner when an agent needs attention and ZenTerm is not the front
-# app. macOS decides whether the banner appears at all, under System Settings >
-# Notifications; this is the switch on ZenTerm's side.
+# Post a macOS banner, or a desktop notification on Linux, when an agent needs
+# attention and ZenTerm is not the front app. macOS decides whether the banner
+# appears at all, under System Settings > Notifications; this is the switch on
+# ZenTerm's side.
 # In-app Settings edit: applies live.
 # agent-notifications = true          # true | false
 
@@ -619,7 +620,7 @@
 # These actions ship with no shortcut:
 #   fill_screen          fills the desktop with the window, without taking a space
 #   check_for_updates    runs a manual update check
-#   report_issue         opens Settings on the Support page
+#   report_issue         opens the form for reporting an issue
 #   new_tool_float       opens the form that adds a tool float
 #   keep_awake           holds the Mac awake until you turn it off
 #   keep_awake_off       ends this Mac's holds, its panes' too

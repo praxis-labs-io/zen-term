@@ -6,7 +6,7 @@ use super::{
     ops::{self, Terminals, axis, room, shown, tiled},
     scene::{At, Change, Facts, Scene, error},
 };
-use crate::chrome::state::{Page, Slot, new_tab};
+use crate::chrome::state::{Slot, new_tab};
 use crate::features::{
     pages::page_surface::{PageLoad, SETTLE, typed_address},
     pages::pages,
@@ -16,8 +16,8 @@ use std::{sync::mpsc, time::Duration};
 use zenterm_core::{
     control::{
         ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
-        PageContainer, PageNavigation, PagePlaceRefusal, PageReplacementFacts, PageResult,
-        PaneAddress, PaneDirection, page_open_refusal, page_reach_refusal,
+        PageContainer, PageNavigation, PageOwner, PagePlaceRefusal, PageReach,
+        PageReplacementFacts, PageResult, PaneDirection, page_open_refusal, page_reach_refusal,
         page_replacement_refusal,
     },
     layout::{Pane, Record, Terminal},
@@ -35,13 +35,7 @@ pub fn handle<S: Server, M: Main>(
     facts: Terminals,
 ) -> Result<Value, ControlError> {
     match req.cmd {
-        Cmd::PaneClose => {
-            let (req_held, facts_held) = (req.clone(), facts.clone());
-            handler
-                .main
-                .call(Box::new(move |sc| reach(sc, &req_held, &facts_held)))??;
-            handler.apply(req, facts, ops::pane_close)
-        }
+        Cmd::PaneClose => handler.apply(req, facts, ops::pane_close),
         Cmd::PageOpen => {
             if let Some(refusal) = page_open_refusal(&req.args) {
                 return Err(refusal);
@@ -126,11 +120,8 @@ pub(super) fn open(
     facts: &Terminals,
     token: i64,
 ) -> Result<Opened, ControlError> {
-    let caller = sc.caller(req.caller.as_ref(), facts)?;
-    let anchor = match &req.args.pane {
-        Some(address) => sc.find_pane(address, facts)?,
-        None => caller.unwrap_or_else(|| sc.current()),
-    };
+    let caller = sc.caller(req.caller.as_ref())?;
+    let anchor = sc.target(req, facts)?;
     if sc.shell.spaces[anchor.space].machine.is_some() {
         return Err(error(Code::Refused, pages::LOCAL_ONLY));
     }
@@ -241,13 +232,10 @@ fn contained(
             .and_then(|record| record.parent);
         let held_token = sc.binding(sc.page(at), held).0.unwrap_or(held);
         let caller_token = caller.and_then(|c| sc.binding(sc.page(c), c.pane).0);
-        let parent_of = |token: i64| {
-            let at = sc.find_pane(&PaneAddress::Token(token), facts).ok()?;
-            sc.page(at).terminals[&at.pane].record.as_ref()?.parent
-        };
-        let reach_refuses = caller_token.is_some_and(|caller| {
-            page_reach_refusal(Cmd::PaneClose, caller, opener, parent_of).is_some()
-        });
+        let reach_refuses = caller
+            .and_then(|caller| page_reach(sc, caller))
+            .and_then(|reach| page_reach_refusal(Cmd::PaneClose, &owner(held_terminal), &reach))
+            .is_some();
         let needs_force = !holds_page && ops::busy(sc, &[at], facts, &[]).is_some();
         let facts_of_place = PageReplacementFacts {
             container,
@@ -380,8 +368,8 @@ pub(super) fn find_page(
 ) -> Result<(At, i64), ControlError> {
     let missing = || error(Code::NotFound, "No page answers to that address.");
     let at = match &req.args.pane {
-        Some(address) => sc.find_pane(address, facts).map_err(|_| missing())?,
-        None => sc.caller(req.caller.as_ref(), facts)?.ok_or_else(missing)?,
+        Some(_) => sc.named_page(req, facts)?.ok_or_else(missing)?,
+        None => sc.caller(req.caller.as_ref())?.ok_or_else(missing)?,
     };
     let page = sc.page(at);
     if page.terminals[&at.pane].page.is_none() {
@@ -391,40 +379,26 @@ pub(super) fn find_page(
     Ok((at, token))
 }
 
+pub(super) fn owner(page: &Terminal) -> PageOwner {
+    PageOwner {
+        agent: None,
+        opener: page.record.as_ref().and_then(|record| record.parent),
+    }
+}
+
 // Until ZenTerm for Linux tells agents from shells, a page verb from a pane acts only on a page it or a pane below it
-// opened, as the Mac's `PageCallerScope` holds an agent's pane.
-pub(super) fn reach(
-    sc: &Scene,
-    req: &ControlRequest,
-    facts: &Terminals,
-) -> Result<(), ControlError> {
-    let Some(target) = req
-        .args
-        .pane
-        .as_ref()
-        .and_then(|address| sc.find_pane(address, facts).ok())
-    else {
-        return Ok(());
+// opened.
+pub(super) fn page_reach(sc: &Scene, caller: At) -> Option<PageReach> {
+    let token = |at: At| sc.binding(sc.page(at), at.pane).0;
+    let parent = |at: At| {
+        let record = sc.page(at).terminals[&at.pane].record.as_ref()?;
+        Some((token(at)?, record.parent?))
     };
-    let held = &sc.page(target).terminals[&target.pane];
-    if held.page.is_none() {
-        return Ok(());
-    }
-    let Some(caller) = sc.caller(req.caller.as_ref(), facts)? else {
-        return Ok(());
-    };
-    let Some(caller) = sc.binding(sc.page(caller), caller.pane).0 else {
-        return Ok(());
-    };
-    let parent_of = |token: i64| {
-        let at = sc.find_pane(&PaneAddress::Token(token), facts).ok()?;
-        sc.page(at).terminals[&at.pane].record.as_ref()?.parent
-    };
-    let opener = held.record.as_ref().and_then(|record| record.parent);
-    match page_reach_refusal(req.cmd, caller, opener, parent_of) {
-        Some(refusal) => Err(refusal),
-        None => Ok(()),
-    }
+    Some(PageReach {
+        caller: token(caller)?,
+        agent: None,
+        parents: sc.panes().into_iter().filter_map(parent).collect(),
+    })
 }
 
 fn navigate(
@@ -432,7 +406,6 @@ fn navigate(
     req: &ControlRequest,
     facts: &Terminals,
 ) -> Result<(i64, mpsc::Receiver<PageLoad>), ControlError> {
-    reach(sc, req, facts)?;
     let (at, token) = find_page(sc, req, facts)?;
     if req.args.wait_for.is_some() {
         return Err(error(
@@ -510,16 +483,7 @@ pub(super) fn listed_name(fact: Option<&Facts>, terminal: &Terminal) -> Option<S
     }
 }
 
-/// The pane `zen list` names as a pane's parent: its terminal's label, or the pane that opened a page.
-pub(super) fn listed_parent(fact: Option<&Facts>, terminal: &Terminal) -> Option<i64> {
-    match fact {
-        Some(fact) => fact.labels.get("zen.parent")?.parse().ok(),
-        None => terminal.page.as_ref().and(terminal.record.as_ref()?.parent),
-    }
-}
-
-/// Whether pane `id` in `page` is a page opened with the name `name`.
-pub(super) fn page_named(page: &Page, id: i64, name: &str) -> bool {
-    let terminal = &page.terminals[&id];
-    terminal.page.is_some() && listed_name(None, terminal).as_deref() == Some(name)
+/// The pane that opened a page, and none for a terminal.
+pub(super) fn opener(terminal: &Terminal) -> Option<i64> {
+    terminal.page.as_ref().and(terminal.record.as_ref()?.parent)
 }

@@ -35,6 +35,11 @@
     <file preprocess="xml-stripblanks">zen-machine-server-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-machines-all-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-notice-ask-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-notice-destructive-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-notice-info-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-notice-positive-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-notice-warning-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-reload-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>

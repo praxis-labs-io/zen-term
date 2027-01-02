@@ -373,7 +373,7 @@ fn keys_resolve_from_their_unshifted_level_zero_keyval() {
 #[test]
 fn a_chord_linux_has_no_handler_for_stays_with_the_terminal() {
     let mut s = shell();
-    for key in ["ctrl+,", "ctrl+shift+f", "ctrl+="] {
+    for key in ["ctrl+,", "ctrl+shift+f"] {
         assert!(shortcut(&mut s, key).unhandled(), "{key}");
     }
     for key in [
@@ -466,9 +466,10 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
 
 #[test]
 fn every_shipped_command_runs_in_the_chrome() {
-    use zenterm_core::commands::{LinuxParity, RegistryCommand as R};
+    use zenterm_core::commands::{LinuxParity, PaletteOnlyCommand, RegistryCommand as R};
     for &cmd in R::ALL {
         let action = match cmd {
+            R::PaletteOnly(PaletteOnlyCommand::OpenPage) => Action::Command(C::NewPageTab),
             R::SelectTab => Action::SelectTab(1),
             R::SelectWorkspace => Action::SelectWorkspace(1),
             R::SelectMachine => Action::SelectMachine(1),

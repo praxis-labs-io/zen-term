@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import TabKit
 import WorktreeKit
+import ZenTermCore
 
 struct WorkspacePlace {
     let window: WindowController
@@ -22,19 +23,21 @@ struct CallerContext {
 
 extension ControlResponder {
     // `caller` falls back to what the person has in front, which a close must never end.
-    static func unnamedClose(_ request: ControlRequest) -> ControlError? {
-        guard request.caller?.pane == nil else { return nil }
-        switch request.cmd {
-        case .workspaceClose where request.args.workspace == nil: return CloseRefusal.unnamed("workspace")
-        case .tabClose where request.args.tab == nil: return CloseRefusal.unnamed("tab")
-        case .paneClose where request.args.pane == nil: return CloseRefusal.unnamed("pane")
-        default: return nil
-        }
+    static func unnamedCloseRefusal(_ request: ControlRequest) -> ControlError? {
+        let namesTarget =
+            switch request.cmd {
+            case .workspaceClose: request.args.workspace != nil
+            case .tabClose: request.args.tab != nil
+            default: request.args.pane != nil
+            }
+        return controlUnnamedCloseRefusal(
+            command: request.cmd.rawValue, namesTarget: namesTarget, hasCaller: request.caller?.pane != nil
+        ).map(ControlError.init)
     }
 
     func caller(_ request: ControlRequest) -> Result<CallerContext, ControlError> {
         if let token = request.caller?.pane {
-            guard let found = locate(pane: token), let workspace = found.window.workspaceID(of: found.tab) else {
+            guard let found = openPane(token: token), let workspace = found.window.workspaceID(of: found.tab) else {
                 return .failure(ControlError(.notFound, "There is no pane \(token)."))
             }
             return .success(
@@ -55,28 +58,22 @@ extension ControlResponder {
                 return .success(WorkspacePlace(window: context.window, id: context.workspace))
             }
         }
-        return findOpenWorkspace(address)
+        return workspace(at: address)
     }
 
-    func findOpenWorkspace(_ address: String) -> Result<WorkspacePlace, ControlError> {
-        let matches = windows().flatMap { window in
-            window.runningWorkspaces().compactMap { running -> WorkspacePlace? in
-                guard let id = running.id, Self.names(running, address) else { return nil }
-                return WorkspacePlace(window: window, id: id)
+    func workspace(at address: String) -> Result<WorkspacePlace, ControlError> {
+        let open = windows().flatMap { window in
+            window.runningWorkspaces().compactMap { running in
+                running.id.map { (running, WorkspacePlace(window: window, id: $0)) }
             }
         }
-        switch matches.count {
-        case 0: return .failure(ControlError(.notFound, "No workspace is open at \(address)."))
-        case 1: return .success(matches[0])
-        default: return .failure(ControlError(.ambiguous, "\(address) names \(matches.count) open workspaces."))
+        let listed = open.map { running, _ in
+            TargetWorkspace(
+                title: running.name, folder: running.folder.standardizedFileURL.path,
+                isElsewhere: running.machine != nil)
         }
-    }
-
-    private static func names(_ running: RunningWorkspace, _ address: String) -> Bool {
-        switch ControlAddress.Workspace(address) {
-        case .folder(let path): return running.sits(at: standardized(path))
-        case .title(let title): return DisplayName.singleLine(running.name) == title
-        }
+        let spelled = address.hasPrefix("/") ? Self.standardized(address) : address
+        return controlWorkspaceTarget(address: address, spelled: spelled, workspaces: listed).found.map { open[$0].1 }
     }
 
     func tab(_ address: String?, for request: ControlRequest) -> Result<TabPlace, ControlError> {
@@ -86,12 +83,8 @@ extension ControlResponder {
                 return .success(TabPlace(window: context.window, id: tab))
             }
         }
-        guard let (window, tab) = ControlAddress.tab(address) else {
-            return .failure(ControlError(.badRequest, "\(address) is not a tab address like w1.t3."))
-        }
-        guard let holder = windows().first(where: { $0.windowID == window }),
-            holder.workspaceID(of: TabID(tab)) != nil
-        else { return .failure(ControlError(.notFound, "There is no tab \(address).")) }
-        return .success(TabPlace(window: holder, id: TabID(tab)))
+        let open = windows().flatMap { window in window.allTabIDs.map { TabPlace(window: window, id: $0) } }
+        let listed = open.map { TargetTab(window: Int64($0.window.windowID), tab: Int64($0.id.raw)) }
+        return controlTabTarget(address: address, tabs: listed).found.map { open[$0] }
     }
 }

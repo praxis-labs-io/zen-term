@@ -2,6 +2,8 @@ import ControlProtocol
 import PaneKit
 import TabKit
 
+import func ZenTermCore.focusModeVerb
+
 extension ControlResponder {
     func movePane(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         let args = request.args
@@ -65,8 +67,7 @@ extension ControlResponder {
         switch refusal {
         case .drawer: ControlError(.badRequest, "Pane \(token) is a drawer, which \(verb) does not change.")
         case .float: ControlError(.badRequest, "Pane \(token) is a float, which \(verb) does not change.")
-        case .focusMode:
-            ControlError(.refused, "Pane \(token)'s tab is in Focus Mode. Exit Focus Mode to \(change.verb).")
+        case .focusMode: ControlError(.refused, inFocusMode(change, pane: token))
         case .nothingToChange: ControlError(.refused, nothingToChange(change, pane: token))
         case .tooSmall:
             ControlError(
@@ -74,6 +75,11 @@ extension ControlResponder {
                 "The panes don't fit that way. Each needs \(Int(PaneFloor.width)) pt of width and "
                     + "\(Int(PaneFloor.height)) pt of height.")
         }
+    }
+
+    private static func inFocusMode(_ change: PaneRearrangement, pane token: Int) -> String {
+        let exit = focusModeVerb(command: change.command).map { " Exit Focus Mode to \($0)." } ?? ""
+        return "Pane \(token)'s tab is in Focus Mode.\(exit)"
     }
 
     private static func nothingToChange(_ change: PaneRearrangement, pane token: Int) -> String {

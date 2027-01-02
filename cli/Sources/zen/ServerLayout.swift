@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import LayoutKit
 import ServerKit
+import ZenTermCore
 
 // The layout this machine's server holds while no app answers: its live terminals and machines, and each reachable
 // machine's layout document with its addresses as this server names them. Resolves zen's addresses the way the app does.
@@ -94,41 +95,29 @@ struct ServerLayout {
 
     var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
 
-    func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
-        switch address {
-        case .token(let token):
-            let found = terminals.filter { PaneListing.token(of: $0, startedOn: core) == token }
-            guard found.count < 2 else {
-                let addresses = found.map(\.address).joined(separator: ", ")
-                throw Self.failure(
-                    .ambiguous, "\(found.count) panes are pane \(token): \(addresses). Name one by its address.")
-            }
-            guard let only = found.first else { throw Self.failure(.notFound, "There is no pane \(token).") }
-            return only
-        case .name(let name):
-            if let machine = offlineMachine(holding: name) { throw .app(OfflineRefusal.message(machine.name)) }
-            let named = terminals.filter { $0.labels[ServerLabel.name] == name }
-            let own = callerTerminal.flatMap { caller in named.first { isChild($0, of: caller) } }
-            guard own != nil || named.count < 2 else {
-                throw Self.failure(.ambiguous, "\(named.count) panes are named \(name).")
-            }
-            let addressed = terminals.first { $0.address == name }
-            guard let found = own ?? named.first ?? addressed else {
-                throw Self.failure(.notFound, "There is no pane named \(name).")
-            }
-            if let addressed, addressed.address != found.address {
-                throw Self.failure(
-                    .ambiguous,
-                    PaneAmbiguity.message(
-                        name, named: PaneListing.token(of: found, startedOn: core).map(String.init) ?? found.address,
-                        addressed: PaneListing.token(of: addressed, startedOn: core).map(String.init)
-                            ?? addressed.address))
-            }
-            return found
-        case nil:
+    // `onlyCallers` is set for a close, a send, keys and an interrupt, which find by name only a pane the caller started.
+    func pane(
+        _ address: ControlAddress.Pane?, onlyCallers: Bool = false, beside pages: [TargetPane] = []
+    ) throws(ZenFailure) -> ServerTerminal {
+        guard let address else {
             guard let callerTerminal else { throw Self.failure(.notFound, "No pane is open.") }
             return callerTerminal
         }
+        if case .name(let name) = address, let machine = offlineMachine(holding: name) {
+            throw .app(OfflineRefusal.message(machine.name))
+        }
+        switch controlPaneTarget(
+            address: address.target, panes: terminals.map(target) + pages, onlyCallers: onlyCallers
+        ).found {
+        case .success(let at): return terminals[at]
+        case .failure(let error): throw Self.failure(error)
+        }
+    }
+
+    private func target(_ terminal: ServerTerminal) -> TargetPane {
+        TargetPane(
+            token: PaneListing.token(of: terminal, startedOn: core).map(Int64.init), address: terminal.address,
+            name: terminal.labels[ServerLabel.name], startedByCaller: isCallersChild(terminal), page: nil)
     }
 
     func place(of address: String) -> Place? {

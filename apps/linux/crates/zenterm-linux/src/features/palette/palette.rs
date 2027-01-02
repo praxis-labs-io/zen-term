@@ -7,27 +7,24 @@ use crate::chrome::{
     window::{self, Window},
 };
 use crate::features::machines::machine_appearance::default_title;
-use crate::features::{agents::attention::AgentState, sidebar::sidebar, tabs::names::Names};
+use crate::features::{
+    agents::attention::AgentState, pages::pages, sidebar::sidebar, tabs::names::Names,
+};
 use gtk4::{gdk, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
     commands::{CommandId as C, RegistryCommand as R, RegistryCommand::Plain as P},
     keymap::{KeyAction, KeyChord, Keymap, Modifiers, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Border, Height, Modal, Spacing, WindowMetrics},
+    tokens::{Height, Spacing},
 };
 
 // `PaletteOverlay`'s list height on the Mac: its rows and insets fit up to this, and it is this tall when empty.
-const MAX_LIST_HEIGHT: i32 = 320;
+pub(super) const MAX_LIST_HEIGHT: i32 = 320;
 const EMPTY_LIST_HEIGHT: i32 = Height::XL;
 const LIST_INSET: i32 = Spacing::S8;
 pub(crate) const SEARCH_ROW_HEIGHT: i32 = Height::XL;
 pub(crate) const FOOTER_HEIGHT: i32 = Height::LG;
-// The card's height with a full list, which places its top: `PaletteOverlay.fullHeight` on the Mac.
-const FULL_HEIGHT: i32 =
-    SEARCH_ROW_HEIGHT + Border::WIDTH + MAX_LIST_HEIGHT + Border::WIDTH + FOOTER_HEIGHT;
-// The most of its area a card fills: `ModalShell.fillFraction` on the Mac.
-const FILL_FRACTION: f64 = 0.92;
 const RUN: &str = "Run";
 const SWITCH: &str = "Switch";
 const FOCUS: &str = "Focus";
@@ -77,10 +74,11 @@ impl Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Category {
+pub(crate) enum Category {
     Workspaces,
     Tabs,
     Panes,
+    Terminal,
     Pages,
     Tools,
     Window,
@@ -88,22 +86,24 @@ enum Category {
 }
 
 impl Category {
-    fn title(self) -> &'static str {
+    pub(super) fn title(self) -> &'static str {
         match self {
             Self::Workspaces => "Workspaces",
             Self::Tabs => "Tabs",
             Self::Panes => "Panes",
+            Self::Terminal => "Terminal",
             Self::Pages => "Pages",
             Self::Tools => "Tools",
             Self::Window => "Window",
             Self::App => "App",
         }
     }
-    fn icon(self) -> Brand {
+    pub(super) fn icon(self) -> Brand {
         match self {
             Self::Workspaces => brand::WORKSPACE,
             Self::Tabs => brand::TAB,
             Self::Panes => brand::PANE,
+            Self::Terminal => brand::SHELL,
             Self::Pages => crate::features::pages::page_surface::WEB,
             Self::Tools => brand::TOOL,
             Self::Window => brand::WINDOW,
@@ -121,6 +121,11 @@ pub enum Target {
     /// The workspace's key, which outlasts its place in a list another machine can change.
     Workspace(String),
     Pane(i64),
+    /// A page at `address`, opened where the New Page command `placement` opens one.
+    Page {
+        address: String,
+        placement: C,
+    },
 }
 
 /// One row: its title and the words beside it, what it marks, and what it runs.
@@ -159,7 +164,7 @@ impl Item {
         .collect::<Vec<_>>()
         .join(" · ")
     }
-    fn new(title: impl Into<String>, target: Target) -> Self {
+    pub(super) fn new(title: impl Into<String>, target: Target) -> Self {
         Self {
             title: title.into(),
             label: String::new(),
@@ -177,7 +182,7 @@ impl Item {
 }
 
 // The Mac's `CommandCatalog` titles, grouped and ordered as its palette lists them.
-const CATALOG: &[(R, &str, Category)] = {
+pub(crate) const CATALOG: &[(R, &str, Category)] = {
     use Category::*;
     &[
         (
@@ -229,6 +234,31 @@ const CATALOG: &[(R, &str, Category)] = {
         (P(C::EqualizeAllPanes), "Equalize All Panes", Panes),
         (P(C::ToggleFocusMode), "Focus Mode", Panes),
         (P(C::ClosePane), "Close Pane", Panes),
+        (P(C::ScrollPageUp), "Scroll Page Up", Terminal),
+        (P(C::ScrollPageDown), "Scroll Page Down", Terminal),
+        (P(C::ScrollToTop), "Scroll to Top", Terminal),
+        (P(C::ScrollToBottom), "Scroll to Bottom", Terminal),
+        (
+            P(C::JumpToPreviousPrompt),
+            "Jump to Previous Prompt",
+            Terminal,
+        ),
+        (P(C::JumpToNextPrompt), "Jump to Next Prompt", Terminal),
+        (P(C::ScrollToSelection), "Scroll to Selection", Terminal),
+        (P(C::SelectAll), "Select All", Terminal),
+        (P(C::ClearScreen), "Clear Screen", Terminal),
+        (P(C::PasteSelection), "Paste Selection", Terminal),
+        (P(C::WriteScreenFile), "Write Screen to File", Terminal),
+        (
+            P(C::WriteScreenFileCopy),
+            "Write Screen to File, Copy Path",
+            Terminal,
+        ),
+        (
+            P(C::WriteScreenFileOpen),
+            "Write Screen to File and Open",
+            Terminal,
+        ),
         (P(C::NewPageTab), "New Page in New Tab", Pages),
         (P(C::NewPageLeft), "New Page Left", Pages),
         (P(C::NewPageRight), "New Page Right", Pages),
@@ -240,6 +270,12 @@ const CATALOG: &[(R, &str, Category)] = {
         (P(C::FocusSidebar), "Focus Sidebar", Window),
         (P(C::CloseWindow), "Close Window", Window),
         (P(C::ReloadConfig), "Reload Config", App),
+        (P(C::IncreaseFontSize), "Increase Font Size", App),
+        (P(C::DecreaseFontSize), "Decrease Font Size", App),
+        (P(C::ResetFontSize), "Reset Font Size", App),
+        (P(C::DismissToast), "Dismiss Notice", App),
+        (P(C::DismissAllToasts), "Dismiss All Notices", App),
+        (P(C::ReportIssue), "Report an Issue", App),
     ]
 };
 
@@ -496,6 +532,8 @@ impl Session {
         session
     }
     pub fn filter(&mut self, query: &str) {
+        self.items
+            .retain(|item| !matches!(item.target, Target::Page { .. }));
         let matched = rank(&self.items, query);
         self.shown = matched.clone();
         match self.kind {
@@ -519,6 +557,24 @@ impl Session {
         } else {
             self.first_choice()
         }
+    }
+    /// Lists `pages` above the commands `query` keeps, until the next query, and keeps a row the person moved to
+    /// selected. Answers false, and adds none, when they are listed or the palette holds another query.
+    pub(super) fn lead_with(&mut self, query: &str, pages: Vec<Item>) -> bool {
+        let first = self.items.len();
+        let listed = self
+            .shown
+            .first()
+            .is_some_and(|at| matches!(self.items[*at].target, Target::Page { .. }));
+        if self.kind != Kind::Commands || self.query != query || listed {
+            return false;
+        }
+        if self.selected > 0 {
+            self.selected += pages.len()
+        }
+        self.shown.splice(0..0, first..first + pages.len());
+        self.items.extend(pages);
+        true
     }
     // An unfiltered agent picker starts on the first agent waiting elsewhere than on screen, blocked before done.
     fn first_choice(&self) -> usize {
@@ -567,7 +623,7 @@ impl Session {
 /// The card and the layer that holds it over the window's other content.
 pub struct Palette {
     pub layer: gtk4::Box,
-    card: gtk4::Box,
+    pub(super) card: gtk4::Box,
     entry: gtk4::Entry,
     scroller: gtk4::ScrolledWindow,
     list: gtk4::Box,
@@ -586,22 +642,6 @@ enum Rest {
     Free,
     Unplaced,
     At(f64, f64),
-}
-
-/// The card's frame in an area `width` by `height`, as `(x, y, width, tallest)`: centered across at the palette's
-/// width or the fill fraction, its top where a full card would center, and its bottom no nearer the area's edge than
-/// its top's least margin, as `ModalShell` pins a palette on the Mac.
-pub fn frame(width: i32, height: i32) -> (i32, i32, i32, i32) {
-    let card = Modal::PALETTE.min((f64::from(width) * FILL_FRACTION) as i32);
-    let margin = f64::from(height) * (1. - FILL_FRACTION) / 2.;
-    let top = (f64::from(height - FULL_HEIGHT) / 2.).max(margin);
-    let tallest = f64::from(height) - margin - top;
-    (
-        (width - card) / 2,
-        top.round() as i32,
-        card,
-        tallest.round() as i32,
-    )
 }
 
 impl Palette {
@@ -663,39 +703,6 @@ impl Palette {
             rest: std::cell::Cell::default(),
         }
     }
-    /// Puts the backdrop over `frame`'s float area, the window's width inside its gutters by `canvas`'s height, and
-    /// the card in it, placed again at each allocation.
-    // The backdrop covers the whole window, wider than the Mac's float area, so a click on the tab bar closes the palette instead of changing the tab under it.
-    pub fn mount(&self, frame: &gtk4::Overlay, canvas: &gtk4::Stack) {
-        frame.add_overlay(&self.layer);
-        frame.add_overlay(&self.card);
-        let (layer, card, canvas) = (
-            self.layer.downgrade(),
-            self.card.downgrade(),
-            canvas.downgrade(),
-        );
-        frame.connect_get_child_position(move |frame, child| {
-            let is = |weak: &glib::WeakRef<gtk4::Box>| weak.upgrade().is_some_and(|w| w == *child);
-            if !is(&layer) && !is(&card) {
-                return None;
-            }
-            let bounds = canvas.upgrade()?.compute_bounds(frame)?;
-            let gutter = WindowMetrics::WINDOW_GUTTER;
-            let (top, height) = (bounds.y() as i32, bounds.height() as i32);
-            let width = frame.width() - 2 * gutter;
-            if is(&layer) {
-                return Some(gdk::Rectangle::new(0, 0, frame.width(), frame.height()));
-            }
-            let (x, y, card, tallest) = super::palette::frame(width, height);
-            let natural = child.measure(gtk4::Orientation::Vertical, card).1;
-            Some(gdk::Rectangle::new(
-                gutter + x,
-                top + y,
-                card,
-                natural.min(tallest),
-            ))
-        });
-    }
     pub fn kind(&self) -> Option<Kind> {
         self.session.borrow().as_ref().map(|s| s.kind)
     }
@@ -708,7 +715,7 @@ impl Palette {
     pub fn chosen(&self) -> Option<Item> {
         self.session.borrow().as_ref()?.chosen().cloned()
     }
-    fn render(&self, ui: &Rc<Window>) {
+    pub(super) fn render(&self, ui: &Rc<Window>) {
         let session = self.session.borrow();
         let Some(session) = session.as_ref() else {
             return;
@@ -807,44 +814,10 @@ pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
         .unwrap_or_default()
 }
 
-/// Wires the card's search field and backdrop to `ui`.
-pub fn connect(ui: &Rc<Window>) {
-    let weak = Rc::downgrade(ui);
-    ui.palette.entry.connect_changed(move |entry| {
-        let Some(ui) = weak.upgrade() else { return };
-        let filtered = ui
-            .palette
-            .session
-            .borrow_mut()
-            .as_mut()
-            .map(|s| s.filter(&entry.text()));
-        if filtered.is_some() {
-            ui.palette.rest_pointer();
-            ui.palette.render(&ui)
-        }
-    });
-    let click = gtk4::GestureClick::new();
-    let weak = Rc::downgrade(ui);
-    click.connect_pressed(move |_, _, _, _| {
-        if let Some(ui) = weak.upgrade() {
-            close(&ui)
-        }
-    });
-    ui.palette.layer.add_controller(click);
-    let motion = gtk4::EventControllerMotion::new();
-    let weak = Rc::downgrade(ui);
-    motion.connect_motion(move |_, x, y| {
-        if let Some(ui) = weak.upgrade() {
-            point(&ui, x, y)
-        }
-    });
-    ui.palette.card.add_controller(motion);
-}
-
 const POINTER_REST: f64 = Spacing::S4 as f64;
 
 impl Palette {
-    fn rest_pointer(&self) {
+    pub(super) fn rest_pointer(&self) {
         let rest = self
             .pointer
             .get()
@@ -853,7 +826,7 @@ impl Palette {
     }
 }
 
-fn point(ui: &Rc<Window>, x: f64, y: f64) {
+pub(super) fn point(ui: &Rc<Window>, x: f64, y: f64) {
     let palette = &ui.palette;
     palette.pointer.set(Some((x, y)));
     match palette.rest.get() {
@@ -952,6 +925,7 @@ pub(super) fn activate(ui: &Rc<Window>) {
             }
         }
         Target::Pane(pane) => ui.reveal(pane),
+        Target::Page { address, placement } => pages::open(ui, placement, &address),
     }
 }
 
@@ -999,20 +973,6 @@ pub fn passes(action: &KeyAction) -> bool {
     matches!(action, KeyAction::Command(cmd) if Kind::of(*cmd).is_some())
 }
 
-/// Shows the waiting agent after the focused pane, blocked before done; does nothing when no agent waits.
-pub fn jump_to_waiting(ui: &Rc<Window>) {
-    let next = {
-        let shell = ui.shell.borrow();
-        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
-        let names = Names::new(&terminals, &attention);
-        let agents = agents(&shell, &names, |pane, app| ui.brand_of(pane, Some(app)));
-        next_waiting(&agents, shell.page().focus)
-    };
-    if let Some(pane) = next {
-        ui.reveal(pane)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1031,9 +991,12 @@ mod tests {
         state::{Effect, Machine, Space},
         terminals::TerminalReports,
     };
-    use crate::features::agents::attention::{AttentionTracker, Report, Update};
+    use crate::features::agents::{
+        attention::AttentionTracker,
+        reports::{Report, Update},
+    };
     use zenterm_core::{
-        commands::LinuxParity,
+        commands::{LinuxParity, PaletteOnlyCommand},
         keymap::{Platform, RefusedChords, assemble_keymap, default_keymap, parse_keybind},
         layout::{LayoutDocument, Workspace},
         panes::PaneRect,
@@ -1083,6 +1046,7 @@ mod tests {
     fn report(state: AgentState, app: &str, title: &str) -> Update {
         Update::Report(Report {
             state,
+            kind: None,
             app: app.into(),
             message: String::new(),
             title: title.into(),
@@ -1204,6 +1168,7 @@ mod tests {
                 c.linux_parity() == LinuxParity::Shipped
                     && *c != P(C::ToggleCommandPalette)
                     && *c != P(C::EditAddress)
+                    && *c != R::PaletteOnly(PaletteOnlyCommand::OpenPage)
             })
             .collect();
         shipped.push(R::ToggleToolFloat);
@@ -1226,6 +1191,7 @@ mod tests {
                 "Select Workspace 1: Alt+1",
                 "Select Workspace 2: Alt+2",
                 "Select Tab 1: Ctrl+1",
+                "Select All: Ctrl+Alt+A",
             ]
         );
         for item in &items {
@@ -1472,14 +1438,6 @@ mod tests {
             (session.heading(0), session.heading(1)),
             (Some("api"), Some("api"))
         );
-    }
-
-    #[test]
-    fn the_card_sits_where_the_mac_pins_a_palette() {
-        assert_eq!(frame(1584, 952), (512, 275, 560, 639));
-        assert_eq!(frame(784, 552), (112, 75, 560, 455));
-        assert_eq!(frame(1000, 402), (220, 16, 560, 370));
-        assert_eq!(frame(600, 900), (24, 249, 552, 615));
     }
 
     #[test]

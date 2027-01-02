@@ -57,6 +57,8 @@ final class AgentStateTracker {
     // A program that reports OSC 7501 owns its state, and the screen-reading fallbacks stand down.
     func status(of id: SurfaceID) -> TerminalProgramStatus? { entries[id]?.status }
 
+    var reportingWork: Set<SurfaceID> { Set(entries.filter { $0.value.status?.state == .working }.keys) }
+
     func title(of id: SurfaceID) -> String { entries[id]?.title ?? "" }
 
     // The last title with no spinner of its own, whose task a working title repeats after its activity.
@@ -64,9 +66,12 @@ final class AgentStateTracker {
 
     func progress(of id: SurfaceID) -> String { entries[id]?.progress ?? AgentRules.clearedProgress }
 
-    func outcome(of id: SurfaceID, agentName: String?) -> AgentStateEngine.Outcome {
+    func outcome(
+        of id: SurfaceID, agentName: String?, hasParent: @autoclosure () -> Bool = false
+    ) -> AgentStateEngine.Outcome {
         AgentStateEngine.evaluate(
-            AgentRules.rules(for: agentName), title: title(of: id), progress: progress(of: id), status: status(of: id))
+            AgentRules.rules(for: agentName), title: title(of: id), progress: progress(of: id), status: status(of: id),
+            hasParent: hasParent())
     }
 
     func publish(_ id: SurfaceID, _ outcome: AgentStateEngine.Outcome) -> AgentSignalState? {

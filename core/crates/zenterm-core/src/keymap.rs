@@ -800,7 +800,7 @@ mod tests {
 
     #[test]
     fn a_float_named_scratch_never_takes_a_chord() {
-        let taken = chord("ctrl+alt+s");
+        let taken = chord("ctrl+alt+x");
         let assembled = linux(&[(SCRATCH_FLOAT_ID, &taken)], &[]);
         assert_eq!(assembled.keymap.lookup(&taken), None);
         assert_eq!(

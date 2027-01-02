@@ -30,8 +30,8 @@ struct MenuBarContents: Equatable {
         }
 
         // As the sidebar reads them: a failed agent waits like an asking one, and a turn no one saw end is Done.
-        init?(_ record: TerminalStatusRecord, turnSeen: UInt64?) {
-            switch record.status?.state {
+        init?(_ record: TerminalStatusRecord, turnSeen: UInt64?, hasParent: Bool) {
+            switch record.status.map({ AgentStateEngine.shown($0, hasParent: hasParent) }) {
             case .blocked, .failed: self = .waiting
             case .working: self = .working
             case .done: self = .done

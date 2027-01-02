@@ -1,7 +1,9 @@
 import ControlProtocol
 
 import enum ZenTermCore.PageContainer
+import struct ZenTermCore.PageOwner
 import enum ZenTermCore.PagePlaceRefusal
+import struct ZenTermCore.PageReach
 import struct ZenTermCore.PageReplacementFacts
 import func ZenTermCore.pageReplacementRefusal
 
@@ -9,18 +11,19 @@ import func ZenTermCore.pageReplacementRefusal
 struct PageReplacement {
     let held: Int
     // Who opened the page held there, nil when it holds a terminal.
-    let owner: PageCallerScope.Ownership?
+    let owner: PageOwner?
     let container: SinglePaneContainer
     let request: ControlRequest
 
-    func refusal(scope: PageCallerScope?, inCallersTab: Bool, stakes: () -> CloseStakes?) -> ControlError? {
+    func refusal(reach: PageReach?, inCallersTab: Bool, stakes: () -> CloseStakes?) -> ControlError? {
         let caller = request.caller
         let closing = stakes()
         let facts = PageReplacementFacts(
             container: container.place, held: Int64(held), holdsPage: owner != nil,
-            opener: owner?.opener.map(Int64.init), caller: caller?.pane.map(Int64.init),
+            opener: owner?.opener, caller: caller?.pane.map(Int64.init),
             callerIsRemote: caller?.terminal != nil, namesPane: request.args.pane != nil,
-            reachRefuses: scope?.refusal(of: .paneClose, owner: owner) != nil, inCallersTab: inCallersTab,
+            reachRefuses: owner.map { reach?.refuses(.paneClose, pageOf: $0) == true } ?? false,
+            inCallersTab: inCallersTab,
             force: request.args.force == true, needsForce: closing?.needsForce == true)
         switch pageReplacementRefusal(facts: facts) {
         case nil:

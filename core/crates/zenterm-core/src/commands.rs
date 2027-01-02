@@ -1,3 +1,14 @@
+macro_rules! counted {
+    ($(#[$attr:meta])* pub enum $name:ident { $($(#[$doc:meta])* $variant:ident $(($inner:ty))?,)+ }) => {
+        $(#[$attr])*
+        pub enum $name { $($(#[$doc])* $variant $(($inner))?,)+ }
+
+        impl $name {
+            const COUNT: usize = [$(stringify!($variant)),+].len();
+        }
+    };
+}
+
 /// Whether the Linux app has a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxParity {
@@ -17,6 +28,10 @@ pub enum LinuxPlan {
     PaletteCommandList,
     Release,
     KeepAwake,
+    RecentPages,
+    Worktrees,
+    FindField,
+    Later,
     Undecided,
 }
 
@@ -29,6 +44,7 @@ pub struct CommandSurfaces {
     pub zen: bool,
 }
 
+counted! {
 /// A command with no parameter, which a chord, `zen action` and most lists can name.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,6 +151,7 @@ pub enum CommandId {
     NewPageRight,
     NewPageUp,
     NewPageDown,
+}
 }
 
 // People's configs hold these names, so none may stop being read.
@@ -387,7 +404,7 @@ impl CommandId {
             Self::CloseTab => LinuxParity::Shipped,
             Self::CloseWindow => LinuxParity::Shipped,
             Self::NewTab => LinuxParity::Shipped,
-            Self::NewWindow => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::NewWindow => LinuxParity::Pending(LinuxPlan::Later),
             Self::PrevTab => LinuxParity::Shipped,
             Self::NextTab => LinuxParity::Shipped,
             Self::MoveTabLeft => LinuxParity::Shipped,
@@ -419,42 +436,42 @@ impl CommandId {
             Self::FillScreen => LinuxParity::Shipped,
             Self::ToggleSidebar => LinuxParity::Shipped,
             Self::FocusSidebar => LinuxParity::Shipped,
-            Self::PeekSidebar => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::PeekSidebar => LinuxParity::Pending(LinuxPlan::Later),
             Self::ToggleWorkspacePicker => LinuxParity::Shipped,
             Self::NewWorkspace => LinuxParity::Shipped,
-            Self::CreateWorktree => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::RemoveWorktree => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::CreateWorktree => LinuxParity::Pending(LinuxPlan::Worktrees),
+            Self::RemoveWorktree => LinuxParity::Pending(LinuxPlan::Worktrees),
             Self::ToggleCommandPalette => LinuxParity::Shipped,
-            Self::OpenSettings => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::OpenSettings => LinuxParity::Pending(LinuxPlan::Later),
             Self::ReloadConfig => LinuxParity::Shipped,
             Self::CheckForUpdates => LinuxParity::Pending(LinuxPlan::Release),
-            Self::ReportIssue => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ClearPageHistory => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ReportIssue => LinuxParity::Shipped,
+            Self::ClearPageHistory => LinuxParity::Pending(LinuxPlan::RecentPages),
             Self::EditAddress => LinuxParity::Shipped,
             Self::NewToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
-            Self::IncreaseFontSize => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::DecreaseFontSize => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ResetFontSize => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ToggleScrollMode => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ToggleSearch => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ScrollToTop => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ScrollToBottom => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ScrollPageUp => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ScrollPageDown => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::SearchNext => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::SearchPrevious => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::SearchSelection => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ClearScreen => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::SelectAll => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::ScrollToSelection => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::WriteScreenFile => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::WriteScreenFileCopy => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::WriteScreenFileOpen => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::PasteSelection => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::JumpToPreviousPrompt => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::JumpToNextPrompt => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::DismissToast => LinuxParity::Pending(LinuxPlan::Undecided),
-            Self::DismissAllToasts => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::IncreaseFontSize => LinuxParity::Shipped,
+            Self::DecreaseFontSize => LinuxParity::Shipped,
+            Self::ResetFontSize => LinuxParity::Shipped,
+            Self::ToggleScrollMode => LinuxParity::Pending(LinuxPlan::Later),
+            Self::ToggleSearch => LinuxParity::Pending(LinuxPlan::FindField),
+            Self::ScrollToTop => LinuxParity::Shipped,
+            Self::ScrollToBottom => LinuxParity::Shipped,
+            Self::ScrollPageUp => LinuxParity::Shipped,
+            Self::ScrollPageDown => LinuxParity::Shipped,
+            Self::SearchNext => LinuxParity::Pending(LinuxPlan::FindField),
+            Self::SearchPrevious => LinuxParity::Pending(LinuxPlan::FindField),
+            Self::SearchSelection => LinuxParity::Pending(LinuxPlan::FindField),
+            Self::ClearScreen => LinuxParity::Shipped,
+            Self::SelectAll => LinuxParity::Shipped,
+            Self::ScrollToSelection => LinuxParity::Shipped,
+            Self::WriteScreenFile => LinuxParity::Shipped,
+            Self::WriteScreenFileCopy => LinuxParity::Shipped,
+            Self::WriteScreenFileOpen => LinuxParity::Shipped,
+            Self::PasteSelection => LinuxParity::Shipped,
+            Self::JumpToPreviousPrompt => LinuxParity::Shipped,
+            Self::JumpToNextPrompt => LinuxParity::Shipped,
+            Self::DismissToast => LinuxParity::Shipped,
+            Self::DismissAllToasts => LinuxParity::Shipped,
             Self::PrevWorkspace => LinuxParity::Shipped,
             Self::NextWorkspace => LinuxParity::Shipped,
             Self::PrevMachine => LinuxParity::Shipped,
@@ -490,6 +507,7 @@ impl CommandId {
     }
 }
 
+counted! {
 /// A command only a palette row runs, so no `KeyAction` holds it.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -501,6 +519,7 @@ pub enum PaletteOnlyCommand {
     MachineReconnect,
     MachineLogIn,
     MachineUpdate,
+}
 }
 
 #[cfg_attr(feature = "ffi", uniffi::export)]
@@ -526,7 +545,7 @@ impl PaletteOnlyCommand {
 
     pub const fn linux_parity(self) -> LinuxParity {
         match self {
-            Self::OpenPage => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::OpenPage => LinuxParity::Shipped,
             Self::EditToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
             Self::SetFavorite => LinuxParity::Pending(LinuxPlan::PaletteCommandList),
             Self::AddMachine => LinuxParity::Pending(LinuxPlan::MachineStates),
@@ -537,6 +556,7 @@ impl PaletteOnlyCommand {
     }
 }
 
+counted! {
 /// An entry in the registry of every command, whose Linux state each one gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RegistryCommand {
@@ -546,6 +566,7 @@ pub enum RegistryCommand {
     SelectMachine,
     ToggleToolFloat,
     PaletteOnly(PaletteOnlyCommand),
+}
 }
 
 impl RegistryCommand {
@@ -696,6 +717,31 @@ impl RegistryCommand {
     }
 }
 
+// Each entry and each `CommandId` or `PaletteOnlyCommand` has a slot, and the build fails while `ALL` leaves one empty.
+const _: () = {
+    const PARAMETERIZED: usize = RegistryCommand::COUNT - 2;
+    let mut listed = [false; PARAMETERIZED + CommandId::COUNT + PaletteOnlyCommand::COUNT];
+    let mut at = 0;
+    while at < RegistryCommand::ALL.len() {
+        listed[match RegistryCommand::ALL[at] {
+            RegistryCommand::SelectTab => 0,
+            RegistryCommand::SelectWorkspace => 1,
+            RegistryCommand::SelectMachine => 2,
+            RegistryCommand::ToggleToolFloat => 3,
+            RegistryCommand::Plain(command) => PARAMETERIZED + command as usize,
+            RegistryCommand::PaletteOnly(command) => {
+                PARAMETERIZED + CommandId::COUNT + command as usize
+            }
+        }] = true;
+        at += 1;
+    }
+    let mut slot = 0;
+    while slot < listed.len() {
+        assert!(listed[slot], "RegistryCommand::ALL is missing a command");
+        slot += 1;
+    }
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -742,10 +788,10 @@ mod tests {
                 "{state} commands only go down. apps/linux/docs/pending-commands.md says what a new one needs. When one ships, lower the limit here and the count there."
             );
         };
-        holds("pending", 56, |parity| {
+        holds("pending", 36, |parity| {
             matches!(parity, LinuxParity::Pending(_))
         });
-        holds("undecided", 31, |parity| {
+        holds("undecided", 0, |parity| {
             parity == LinuxParity::Pending(LinuxPlan::Undecided)
         });
         holds("never", 0, |parity| {
