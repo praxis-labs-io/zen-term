@@ -19,7 +19,7 @@ How ZenTerm knows an agent is working, blocked or done, and when it asks for the
 - **Only an agent's notification can ask.** One from any other program counts as a finished command.
 - **`AttentionStore` is the one owner in a window.** Tab, workspace and window marks are the same fold over its surfaces. A new level is a call, not a new store.
 - **A tab shows what its agent rows show,** except idle. Both read the same items.
-- **A finished turn nobody saw is a label on the terminal,** `zen.turn-unseen`, so it survives a relaunch.
+- **A finished turn nobody saw is a label on the terminal,** `zen.turn-unseen`, so it survives a relaunch and clears in every app when one clears it.
 
 ## The Agents list
 

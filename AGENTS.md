@@ -48,7 +48,7 @@ belong in a spec, a research report or the commit.
 | --------------------------------- | ------------------------------------------------------------------ |
 | `apps/macos/docs/terminals.md` | the terminal contract, and what Ghostty does and doesn't do |
 | `apps/macos/docs/layout.md` | panes, tabs, workspaces and windows |
-| `apps/macos/docs/agents.md` | agent state and when it asks for the person |
+| `apps/macos/docs/agent-state.md` | agent state and when it asks for the person |
 | `apps/macos/docs/pages.md` | web pages in panes |
 | `apps/macos/docs/keys-and-config.md` | the path of a key, settings and the sockets |
 | `apps/macos/docs/server.md` | talking to ZenTerm Server, and the saved layout |
