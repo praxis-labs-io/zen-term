@@ -2,7 +2,7 @@
 
 How to drive a running ZenTerm from your own code. `zen` speaks this protocol to the app, and [the last section](#zen) says what `zen` adds to it.
 
-The Mac app and the Linux app both answer it. The Linux app answers `refused`, naming the command, for one it does not have yet. The message types are in `cli/Sources/ControlProtocol` for Swift and in `zenterm_core::control` for Rust.
+This page describes the Mac app. The Linux app speaks the same protocol, and [one list](#where-the-linux-app-differs) says where it differs. The message types are in `cli/Sources/ControlProtocol` for Swift and in `zenterm_core::control` for Rust.
 
 ## Transport
 
@@ -111,7 +111,8 @@ A `refused` close says what `force` would end:
 
 - **Use the terminal address when a pane has one.** It survives an app relaunch for as long as the server keeps the terminal. A page has none, so use its token.
 - A token is unique across the app and never reused. A string of digits is read as a token.
-- A name is unique among the open panes one parent started. It reaches the caller's own pane of that name first, then the one open pane with that name. More than one is `ambiguous`. When the caller's own pane of that name has exited, it is `not_found`.
+- A name is unique among the open panes one parent started. It reaches the caller's own pane of that name first, then the one open pane with that name. More than one is `ambiguous`.
+- **A name can reach a pane the caller didn't start.** Once the caller's own pane of that name has exited, the name goes to another parent's open pane that has it. With none open, `zen pane read`, `zen pane get` and `zen wait` answer for one that ended. The terminal address always means one pane.
 - A string that is one pane's name and another's terminal address is `ambiguous`.
 
 **Workspaces:**
@@ -181,7 +182,7 @@ A field is absent when it has no value.
 | `drawer` | `bottom` or `right`. A drawer is listed from its first opening until it closes |
 | `float` | `true` for a pane its tab shows in a float. It closes with its tab, its parent, and the agent above it |
 | `tab_named` | `true` when somebody named the pane's tab, so its title no longer follows its panes |
-| `bounds` | its frame in points from the top left: in the tab's canvas for a split pane, and in the window for a drawer or float, which also carry `bounds_in: "window"`. Absent for a pane that is not drawn: a hidden float or drawer, a drawer or float of a tab that is not showing, and every pane but one in Focus Mode |
+| `bounds` | its frame in points from the top left: in the tab's canvas for a split pane, and in the window for a drawer or float, which also carry `bounds_in: "window"`. Absent for a pane that is not drawn: a hidden float or drawer, a drawer or float of a tab that is not showing, and every pane but one in Focus Mode. Scratch and a page float never have it |
 | `kind` | `page` for a web page. It has a `url`, and no `address`, `cwd`, `process` or `agent` |
 | `file` | the file or folder a page shows, on its tab's machine |
 | `viewport` | the `width` and `height` a page lays out at, when that is not its pane's size |
@@ -517,13 +518,13 @@ Closes every tab open in the worktree, in any window, and answers once they clos
 
 `args`: `name` (required).
 
-Runs a keymap action by its config name, such as `toggle_sidebar`, as its shortcut would. With a card or a confirmation open it does what the shortcut does there, which can be nothing. `toggle_float:<id>` takes a configured float's id. An unknown name is `not_found`, and the message lists every action.
+Runs a keymap action by its config name, such as `toggle_sidebar`, as its shortcut would. It also takes the other names a `keybind` line takes, such as `toggle_zoom` for `toggle_focus_mode`. With a card or a confirmation open it does what the shortcut does there, which can be nothing. `toggle_float:<id>` takes a configured float's id. An unknown name is `not_found`, and the message lists every action.
 
 ### `shortcut`
 
 `args`: `name` (required), as `action` takes it.
 
-Answers the shortcut the app shows for an action, or `null` when it has none:
+Answers the shortcut the app shows for an action, or `null` when it has none. `name` is the action's main name, even when you sent another:
 
 ```json
 {"name":"toggle_sidebar","shortcut":"⌘⌃S"}
@@ -534,6 +535,29 @@ Answers the shortcut the app shows for an action, or `null` when it has none:
 `args`: `token` and `prompt` (both required), `ssh_pid`.
 
 Asks a person the question a machine login's ssh asks, in that login's card, and answers `{"answer":"<text>"}`. `token` must be the login's `ZEN_ASKPASS_TOKEN`, and any other is `not_found`. A host key question answers `yes` or nothing. `failed` when the login is cancelled or ends, or asks a newer question. Closing the connection withdraws the question.
+
+`ssh_pid` is the process ID of the ssh that asks. When the same ssh asks for the same password or passphrase again, the card says the last answer didn't work.
+
+## Where the Linux app differs
+
+**What it lacks is `refused`:**
+
+- The commands `pane.snapshot`, `page.resize`, `worktree.open`, `worktree.close`, `shortcut` and `ssh.askpass`, and any `action` it does not have yet. The message names it.
+- `pane.move` to any place but `toward` and `float`.
+- `float`, `width`, `height`, `viewport` and `wait_for` on `page.open`, `wait_for` on `page.navigate`, and `animate` on `page.eval`.
+- `page.open` in a workspace on another machine, or from a pane on one.
+
+**What it does another way:**
+
+- **A close does not look for running children.** It checks only the panes it closes itself, and the children that close with them end without a refusal.
+- The window's last workspace or tab is `refused` even with `force`, and the answer has no `details`.
+- `pane.close` on a page in a drawer is a `bad_request`, as it is for a terminal there.
+- `workspace.open` finds only a workspace that is open. One that is only in the workspaces file is `not_found`.
+- A name that two open panes have is `ambiguous`, even when one is the caller's own. A folder has to be spelled as `view` gives it.
+- **Every caller's pane is held to an agent's rule for pages,** a shell's too. It can use only pages that it, or a pane below it, opened, and those pages have a store of their own.
+- `workspace.move` answers the workspaces of every machine, without `machine` or `worktree`.
+- `view` never has `environment`, `worktree`, `file` or `parent_address`, and a drawer, Scratch or float has no `bounds`.
+- `page.read` has no `downloads`.
 
 ## `zen`
 
@@ -565,7 +589,7 @@ Answers are JSON on standard output, and errors go to standard error. `--pretty`
 | 1 | the app or the server answered with an error, or not in time. Most commands wait 10 seconds |
 | 2 | wrong arguments |
 | 3 | no app or server to reach, or the connection failed |
-| 4 | a wait: the program exited with another code than 0 or with none, or the page closed |
+| 4 | a wait: the program exited with another code than 0 or with none, or the page closed. With `--children`, any child that exited so, even when `reason` is `stopped` |
 | 5 | a wait: time ran out |
 | 6 | a wait: a message arrived |
 
@@ -608,7 +632,7 @@ A response from a newer protocol than `zen` speaks is refused with exit 1.
 - It starts in `--cwd`, else in `zen`'s folder, or beside another pane in that pane's folder. When that folder is gone, as in a removed worktree, it starts where the worktree came from.
 - **On another machine the answer has no `pane` until an app here shows it,** because only the address names it. It gets none of this machine's `ZEN_` variables. When that machine reports no home folder, it runs unshown and the answer has `"unshown":true`.
 
-**With `--task`,** the answer has `first_task`. The server sends the task when the program first reports that it is ready.
+**With `--task`,** the answer has `first_task`. With `--wait` too, it is at `pane.first_task`, where `zen pane get` and `zen wait` also give it. The server sends the task when the program first reports that it is ready.
 
 | Field | Holds |
 | --- | --- |
@@ -628,7 +652,7 @@ the page's text
 </page-data nonce="8f3a1c09d2b47e65">
 ```
 
-`part` is `text`, `links` or `downloads`. A link is its text, a tab and its URL. A download is its path, a tab and its state. A page wider than its viewport adds a last line outside the blocks that starts with `Overflow:`.
+`part` is `text`, `links` or `downloads`. A link is its text, a tab and its URL. A download is its path, a tab and `in progress`, `done` or `failed`. A failed one adds a tab and its error. A page wider than its viewport adds a last line outside the blocks that starts with `Overflow:`.
 
 ### Worktrees
 
