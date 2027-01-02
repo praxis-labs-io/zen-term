@@ -1,4 +1,5 @@
 use crate::chrome::state::{Page, Shell, Slot};
+use crate::chrome::terminals::parent_address;
 use crate::features::{machines::offline_gate::OfflineAction, tabs::names::Names};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -209,12 +210,12 @@ impl Scene<'_> {
         caller_token.is_some() && caller_token == held.record.as_ref().and_then(|r| r.parent)
     }
 
-    // `zen pane run --machine` labels a helper with its parent's address after this server's id.
-    fn started_elsewhere(&self, caller: At, helper: Option<&Facts>) -> bool {
-        let address = self.binding(self.page(caller), caller.pane).1;
-        let link = self.shell.core.as_ref().zip(address);
-        let link = link.map(|(core, address)| format!("{core}/{address}"));
-        link.is_some() && helper.and_then(|helper| helper.labels.get("zen.parent")) == link.as_ref()
+    // The open pane a terminal's `zen.parent` label names, which `zen pane run --machine` writes after this server's id.
+    fn starter(&self, address: Option<&String>, fact: Option<&Facts>) -> Option<At> {
+        let label = fact?.labels.get("zen.parent")?;
+        let core = self.shell.core.as_ref();
+        let here = core.and_then(|core| label.strip_prefix(core)?.strip_prefix('/'));
+        self.pane_at(here.unwrap_or(&parent_address(address?, label)))
     }
 
     /// The focused pane of the active tab, where a command with no target and no caller acts.
@@ -246,12 +247,13 @@ impl Scene<'_> {
             let held = &self.page(at).terminals[&at.pane];
             let (token, address) = self.binding(self.page(at), at.pane);
             let fact = address.as_ref().and_then(|address| facts.get(address));
+            let starter = self.starter(address.as_ref(), fact);
             TargetPane {
                 token,
                 name: super::pages::listed_name(fact, held),
                 address,
                 started_by_caller: caller.is_some_and(|caller| {
-                    self.started(caller, at, facts) || self.started_elsewhere(caller, fact)
+                    self.started(caller, at, facts) || starter == Some(caller)
                 }),
                 page: held.page.as_ref().map(|_| super::pages::owner(held)),
             }
@@ -391,7 +393,10 @@ impl Scene<'_> {
             None => self.bounds(at),
             Some(_) => None,
         };
-        let parent = super::pages::listed_parent(fact, &page.terminals[&at.pane]);
+        let parent = match self.starter(address.as_ref(), fact) {
+            Some(starter) => self.binding(self.page(starter), starter.pane).0,
+            None => super::pages::opener(&page.terminals[&at.pane]),
+        };
         ListPane {
             token,
             address,

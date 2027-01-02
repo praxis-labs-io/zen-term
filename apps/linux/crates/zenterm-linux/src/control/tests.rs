@@ -1621,6 +1621,16 @@ fn a_name_two_panes_have_reaches_the_callers_own() {
 }
 
 #[test]
+fn a_helper_lists_the_pane_that_started_it() {
+    let mut rig = two_parents_with_a_helper_named_review();
+    let parents: Vec<_> = tabs(&rig.view())
+        .iter()
+        .map(|tab| tab["panes"][0]["parent"].clone())
+        .collect();
+    assert_eq!(json!(parents), json!([null, null, null, 2, 3]));
+}
+
+#[test]
 fn a_close_finds_by_name_only_a_pane_the_caller_started() {
     let mut rig = two_parents_with_a_helper_named_review();
     let closed = rig.send_as(2, "pane.close", json!({"pane": "review"}));
@@ -1650,6 +1660,15 @@ fn a_close_finds_by_name_the_callers_helper_on_another_machine() {
         rig.zen_terminal(address, token, labels);
         rig.ok("pane.place", json!({"pane": address}));
     }
+    let shown = |rig: &mut Rig, token: i64| {
+        let view = rig.view();
+        let spaces = view["windows"][0]["workspaces"].as_array().unwrap().clone();
+        let tabs = spaces.iter().flat_map(|s| s["tabs"].as_array().unwrap());
+        let mut panes = tabs.flat_map(|t| t["panes"].as_array().unwrap());
+        panes.find(|p| p["token"] == token).unwrap()["parent"].clone()
+    };
+    assert_eq!(shown(&mut rig, 41), 1);
+    assert_eq!(shown(&mut rig, 42), Value::Null);
     let closed = rig.send_as(1, "pane.close", json!({"pane": "mine"}));
     assert_eq!(closed["ok"], true, "{closed}");
     let theirs = rig.send_as(1, "pane.close", json!({"pane": "theirs"}));

@@ -483,10 +483,7 @@ pub(super) fn listed_name(fact: Option<&Facts>, terminal: &Terminal) -> Option<S
     }
 }
 
-/// The pane `zen list` names as a pane's parent: its terminal's label, or the pane that opened a page.
-pub(super) fn listed_parent(fact: Option<&Facts>, terminal: &Terminal) -> Option<i64> {
-    match fact {
-        Some(fact) => fact.labels.get("zen.parent")?.parse().ok(),
-        None => terminal.page.as_ref().and(terminal.record.as_ref()?.parent),
-    }
+/// The pane that opened a page, and none for a terminal.
+pub(super) fn opener(terminal: &Terminal) -> Option<i64> {
+    terminal.page.as_ref().and(terminal.record.as_ref()?.parent)
 }
