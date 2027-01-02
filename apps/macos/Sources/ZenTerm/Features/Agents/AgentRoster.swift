@@ -65,9 +65,11 @@ final class AgentRoster {
         agents[id].flatMap { $0.hasExited ? nil : $0 }
     }
 
+    // Only a program's own status report adds an agent with no name: build tools send the other signals too.
     @discardableResult
     func identify(_ id: SurfaceID, name: String?, source: Source) -> Bool {
         guard var agent = agents[id] else {
+            guard name != nil || source == .status else { return false }
             agents[id] = Agent(name: name, source: source)
             return name != nil
         }

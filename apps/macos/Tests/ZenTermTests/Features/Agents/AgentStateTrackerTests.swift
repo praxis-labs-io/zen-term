@@ -98,6 +98,54 @@ final class AgentStateTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.publish(id, .matched(.blocked, ruleID: "codex_title_blocked")), .blocked)
     }
 
+    func test_progressFromBeforeTheAgentHadAName_readsWorkingOnceItDoes() {
+        let tracker = makeTracker()
+        tracker.noteProgress("4;3", of: id)
+        tracker.trackProgress { _ in true }
+
+        XCTAssertEqual(tracker.publish(id, tracker.outcome(of: id, agentName: "claude")), .working)
+    }
+
+    func test_anIdleAgent_turnsWorkingAgain_fromProgressAlone() {
+        let tracker = makeTracker()
+        var published: [AgentSignalState?] = []
+        for progress in ["4;3", "4;0", "4;3"] {
+            tracker.noteProgress(progress, of: id)
+            published.append(tracker.publish(id, tracker.outcome(of: id, agentName: "opencode")))
+        }
+
+        XCTAssertEqual(published, [.working, .idle, .working])
+    }
+
+    func test_progressEndsWithTheProgramThatSentIt_soTheNextAgentInThePaneStartsIdle() {
+        let tracker = makeTracker()
+        tracker.noteProgress("4;3", of: id)
+
+        tracker.trackProgress { _ in false }
+        XCTAssertEqual(tracker.progress(of: id), "4;3", "only a fall from busy is an exit")
+
+        tracker.trackProgress { _ in true }
+        tracker.trackProgress { _ in false }
+
+        XCTAssertEqual(tracker.progress(of: id), AgentRules.clearedProgress)
+        XCTAssertFalse(tracker.reportsProgress(id), "the next Claude's idle prompt would be taken as already caught")
+        XCTAssertEqual(tracker.outcome(of: id, agentName: "claude").state, .idle)
+    }
+
+    func test_aFinishedCommand_endsItsProgress_andTheNextProgramIsWatchedAfresh() {
+        let tracker = makeTracker()
+        tracker.noteProgress("4;3", of: id)
+        tracker.trackProgress { _ in true }
+
+        tracker.endProgress(of: id)
+        XCTAssertEqual(tracker.progress(of: id), AgentRules.clearedProgress)
+        XCTAssertFalse(tracker.reportsProgress(id))
+
+        tracker.noteProgress("4;3", of: id)
+        tracker.trackProgress { _ in false }
+        XCTAssertEqual(tracker.progress(of: id), "4;3", "the last program's busy reading ended this one's progress")
+    }
+
     func test_aDroppedSurface_startsOver() {
         let tracker = makeTracker()
         _ = tracker.publish(id, working())

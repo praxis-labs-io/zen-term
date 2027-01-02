@@ -559,6 +559,7 @@ to survive the rest of the setup.
 `answerFocusedAgent`, so returning to arm a second agent clears the first. A setup with more than one
 waiting agent is armed in a single visit, and the window left alone until every timer has fired.
 
-**A one-shot OSC 9;4 report does not leave an agent working.** `trackAgentExits` polls `isBusy` and
+**OSC 9;4 adds no agent, and a one-shot report does not leave one working.** Progress only moves an
+agent the roster already lists, so name one first. `trackAgentExits` polls `isBusy` and
 drops the row on the next poll. Keep the shell busy for as long as the row is needed:
-`printf '\033]9;4;3;0\a'; sleep 120`.
+`printf '\033]0;✳ Claude Code\a\033]9;4;3;0\a'; sleep 120`.

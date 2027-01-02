@@ -157,12 +157,17 @@ final class WindowAttentionCoordinator {
         }
     }
 
+    // State is derived before the ask lands, or progress held from before the agent had a name would answer it.
     private func land(
         _ notification: TerminalNotification, from surface: SurfaceID?, on id: TabID, seen: Bool, address: CardAddress,
         message: String
     ) {
         guard isFromAgent(surface, notification) else {
             return landNonAgentNotification(on: id, surface: surface, seen: seen, address: address, message: message)
+        }
+        if let surface {
+            identifyAgent(surface, name: notification.title.isEmpty ? nil : notification.title, source: .signal)
+            deriveAgentState(surface)
         }
         switch notificationKind(surface, notification) {
         case .stateless:
@@ -183,6 +188,7 @@ final class WindowAttentionCoordinator {
             return landAsk(notification, from: surface, on: id, seen: seen, address: address, message: message)
         }
         if attention.agentWait(of: surface) == .turnEnd { pushBanner(for: id, address: address, message: message) }
+        renderAgents()
     }
 
     private func landAsk(
@@ -191,7 +197,7 @@ final class WindowAttentionCoordinator {
     ) {
         pushBanner(for: id, address: address, message: message)
         surface.map { attention.ask($0, seen: seen) }
-        surface.map { agentSignalled($0, name: notification.title, message: message) }
+        surface.map { agents.setMessage($0, message) }
         renderAgents()
         guard !seen else { return }
         presentAttentionCard(.waiting, for: id, address: address, message: message, surface: surface)
@@ -271,7 +277,6 @@ final class WindowAttentionCoordinator {
         message: String
     ) {
         guard let surface else { return }
-        identifyAgent(surface, name: notification.title.isEmpty ? nil : notification.title, source: .signal)
         if !notification.body.isEmpty, agentStates.status(of: surface) == nil {
             agents.setMessage(surface, notification.body)
         }
@@ -313,6 +318,7 @@ final class WindowAttentionCoordinator {
         DispatchQueue.main.async { [weak owner] in
             guard let owner, owner.workspace(of: id) != nil else { return }
             let coordinator = owner.attentionCoordinator
+            surface.map { coordinator.agentStates.endProgress(of: $0) }
             if let surface, coordinator.isProcessPane(surface) { coordinator.processFinished(surface) }
             let crashedAgent = surface.map { coordinator.agentExited($0, in: id, result: result) } ?? false
             guard !crashedAgent, !coordinator.isSeen(surface, in: id),
@@ -334,11 +340,11 @@ final class WindowAttentionCoordinator {
         DispatchQueue.main.async { [weak owner] in
             guard let owner else { return }
             let coordinator = owner.attentionCoordinator
-            if progress?.state == .indeterminate, !coordinator.attention.isWorking(surface) {
-                coordinator.agentSignalled(surface, name: "", message: nil)
-            }
-            guard coordinator.agents.contains(surface) else { return }
             coordinator.agentStates.noteProgress(AgentRules.progressRegion(progress), of: surface)
+            guard coordinator.runsAgent(surface) else { return }
+            if progress?.state == .indeterminate, !coordinator.attention.isWorking(surface) {
+                coordinator.agents.setMessage(surface, nil)
+            }
             coordinator.deriveAgentState(surface)
         }
     }
@@ -405,10 +411,8 @@ final class WindowAttentionCoordinator {
 
     @discardableResult
     private func deriveAgentState(_ surface: SurfaceID) -> Bool {
-        guard let agent = agents.agents[surface] else { return false }
-        let outcome = AgentStateEngine.evaluate(
-            AgentRules.rules(for: agent.name), title: agentStates.title(of: surface),
-            progress: agentStates.progress(of: surface), status: agentStates.status(of: surface))
+        guard let agent = agents.live(surface) else { return false }
+        let outcome = agentStates.outcome(of: surface, agentName: agent.name)
         let wasHolding = agentStates.isHoldingIdle(surface)
         let wasBlocked = agentStates.state(of: surface) == .blocked
         guard let next = agentStates.publish(surface, outcome) else {
@@ -612,11 +616,6 @@ final class WindowAttentionCoordinator {
         ) { [weak self] in self?.agentSetupToasts.showStartup($1, for: $0) }
     }
 
-    private func agentSignalled(_ surface: SurfaceID, name: String, message: String?) {
-        identifyAgent(surface, name: name.isEmpty ? nil : name, source: .signal)
-        agents.setMessage(surface, message)
-    }
-
     // Only a named agent's crash asks; any other exit lands as a command finishing.
     private func agentExited(_ surface: SurfaceID, in id: TabID, result: TerminalCommandResult) -> Bool {
         guard let agent = agents.agents[surface] else { return false }
@@ -659,6 +658,7 @@ final class WindowAttentionCoordinator {
             if !agent.hasExited, agents.agents[id]?.hasExited == true { exitsAwaitingResult.insert(id) }
             if agentStates.isHoldingIdle(id) { deriveAgentState(id) }
         }
+        agentStates.trackProgress { runsAgent($0) || terminalSurface($0)?.isBusy == true }
         let processesExited = trackProcessExits()
         if !settling.isEmpty || agents.agents != before || processesExited { renderAgents() }
         if !exitsAwaitingResult.isEmpty { owner.controlCoordinator.closeFloatsOutlivingTheirAgents() }
