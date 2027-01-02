@@ -41,7 +41,7 @@ JOB_PATHS = {
         MAC_RESOURCES + "/*.svg",
     ],
 }
-# ReferenceConfigTests reads these, so they need the macOS tests though they are docs.
+# ReferenceConfigTests reads these, so they need the macOS tests though they are docs. ci.yml's push filter names them too.
 TESTED_DOCS = ["docs/config"]
 # A change to only these skips the macOS tests. One that does not exist yet skips nothing, so no check covers them.
 UNTESTED = [
@@ -53,11 +53,14 @@ UNTESTED = [
     "AGENTS.md",
     "CLAUDE.md",
     "LICENSE",
+    "apps/macos/AGENTS.md",
     "apps/macos/docs",
-    "apps/linux/docs",
+    "cli/AGENTS.md",
     "cli/docs",
+    "core/AGENTS.md",
     "core/docs",
     "apps/ios",
+    "apps/linux",
     "bridge",
 ]
 
