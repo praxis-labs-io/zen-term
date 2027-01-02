@@ -619,7 +619,7 @@
 # These actions ship with no shortcut:
 #   fill_screen          fills the desktop with the window, without taking a space
 #   check_for_updates    runs a manual update check
-#   report_issue         opens Settings on the Support page
+#   report_issue         opens the form for reporting an issue
 #   new_tool_float       opens the form that adds a tool float
 #   keep_awake           holds the Mac awake until you turn it off
 #   keep_awake_off       ends this Mac's holds, its panes' too
