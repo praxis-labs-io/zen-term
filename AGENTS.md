@@ -209,17 +209,20 @@ from Linux's copy.
 
 **Look in `core/ownership.json` first.** It has a row per rule: its ticket, the core
 module it belongs in, the Mac and Linux code it replaces, and whether it is `pending` or
-`moved`. It also lists the Linux files that stay platform code, with a reason, and the
-files that mix views and rules.
+`moved`. It also lists the Linux and iPhone files that stay platform code, with a reason, and the
+files that mix views and rules. A copy the bridge or the iPhone app holds has a row of its own, with
+no ticket, which stays `pending` after the apps' rule moves.
 
 `bin/check-rule-ownership` holds this, and `bin/lint` runs it on a whole-tree run. The
-pre-commit hook runs it when `apps/linux/`, `core/`, `apps/macos/Sources/` or `cli/Sources/` files
-are staged, and `.claude/hooks/refuse-rule-copy.py` refuses the same edits as Claude Code makes them. It fails:
+pre-commit hook runs it when `apps/linux/`, `apps/ios/`, `bridge/`, `core/`, `apps/macos/Sources/` or
+`cli/Sources/` files are staged, and `.claude/hooks/refuse-rule-copy.py` refuses the same edits as Claude Code makes them. It fails:
 
 - a file under `apps/linux/crates/zenterm-linux/src` with no UI code and no row. UI code means
   code that names a GTK, GDK, Pango or Ghostty widget item outside a `use` line. A `glib`,
   `gio` or `prelude` name does not count;
-- a Linux file a `pending` row lists, or one that mixes views and rules, with more lines of
+- a file under `apps/ios/ZenTerm` with no UI code and no entry. UI code there means code that names a
+  view, a color or a UIKit type. The bridge decides and the app draws, so a rule goes in `bridge/`;
+- a Linux, bridge or iPhone file a `pending` row lists, or one that mixes views and rules, with more lines of
   non-test code than on its merge base with `origin/main`, under its old name after a
   rename. A file new since then starts at none. Move code out first, then make the change;
 - a `moved` row whose named types or functions its file, or a file new since the merge

@@ -118,7 +118,7 @@ renaming a file, run `bin/lint --move <old path> <new path>`.
 
 `bin/run` and `bin/check` point git at `.githooks`, unless you set
 `core.hooksPath` yourself. Its pre-commit hook runs `bin/check-rule-ownership` when files under `apps/linux/`,
-`core/`, `apps/macos/Sources/` or `cli/Sources/` are staged, and `bin/lint` on the staged Swift files of
+`apps/ios/`, `bridge/`, `core/`, `apps/macos/Sources/` or `cli/Sources/` are staged, and `bin/lint` on the staged Swift files of
 `apps/macos` and `cli`.
 
 Stop a `bin/run` build by its exact binary: `pgrep -f '\.build/.*/ZenTerm$'`, and
@@ -192,7 +192,9 @@ refusal, lives once in `core/crates/zenterm-core`, and each app draws its own vi
 The Linux app gets no rule of its own: a new one goes in `zenterm-core`, ported from the
 Mac's Swift where the Mac has it. `core/ownership.json` says where each rule belongs, and
 `bin/check-rule-ownership` fails a Linux file that holds rules and no row, or a file
-waiting on a move that grows.
+waiting on a move that grows. The bridge decides for the iPhone app, which only draws, so the check
+also fails a new iPhone file that draws nothing, and a bridge or iPhone file that grows while it
+holds a copy of a shared rule.
 
 **Never block the main thread.** No synchronous subprocess, no filesystem walk, no
 blocking I/O on the main queue. The chrome is the product and a stalled main

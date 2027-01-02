@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Checks core/ownership.json: every shared rule has one home in zenterm-core, and neither app grows its own copy.
+# Checks core/ownership.json: every shared rule has one home in zenterm-core, and no app or the bridge grows its own copy.
 # bin/check-rule-ownership runs it, and .claude/hooks/refuse-rule-copy.py uses its functions on one edit.
 import difflib
 import json
@@ -12,10 +12,14 @@ import repo_files
 
 OWNERSHIP = "core/ownership.json"
 LINUX_SOURCES = "apps/linux/crates/zenterm-linux/src"
+IOS_SOURCES = "apps/ios/ZenTerm"
+BRIDGE_SOURCES = "bridge"
 MAC_SOURCES = ("apps/macos/Sources/", "cli/Sources/")
 CORE_SOURCES = "core/crates/zenterm-core/src"
 CORE_LIB = CORE_SOURCES + "/lib.rs"
-READ_SOURCES = (LINUX_SOURCES + "/*.rs",) + tuple(top + "*.swift" for top in MAC_SOURCES)
+READ_SOURCES = (LINUX_SOURCES + "/*.rs", IOS_SOURCES + "/*.swift", BRIDGE_SOURCES + "/*.mjs") + tuple(
+    top + "*.swift" for top in MAC_SOURCES
+)
 STATES = {"pending", "moved"}
 
 # glib and gio are an event loop, files and D-Bus, which rule code uses too. prelude only brings trait methods in.
@@ -28,9 +32,13 @@ UI_LIBRARIES = UI_CRATES | {
     "winit", "tao", "wry", "slint", "druid", "fltk", "cocoa", "objc2-app-kit", "zenterm-ghostty",
 }
 
+# An import alone never makes a view, and UIKit is only ever imported.
+SWIFT_UI = re.compile(r"\b(?:View|Scene|Layout|Color|CGContext|UI(?!Kit\b)[A-Z]\w+)\b")
+
 # An extension does not count: the Mac may extend the type the core exports under the old name.
 SWIFT_DECLARATION = r"\b(?:class|struct|enum|protocol|actor|typealias|func|var|let)\s+{name}\b"
 RUST_DECLARATION = r"\b(?:fn|struct|enum|trait|type|const|static|union)\s+{name}\b"
+JS_DECLARATION = r"\b(?:function|class|const|let|var)\s+{name}\b"
 
 
 class OwnershipError(Exception):
@@ -47,9 +55,13 @@ LITERAL_OR_COMMENT = re.compile(
 )
 
 
-def blank_comments_and_strings(text):
+# JavaScript's strings stay: a quote in one of its regexes would open a string that hides the lines after it.
+JS_COMMENT = re.compile(r"^[ \t]*(?://[^\n]*|/\*[\s\S]*?\*/)", re.MULTILINE)
+
+
+def blank_comments_and_strings(text, pattern=LITERAL_OR_COMMENT):
     """Returns text with comments and string and character literals replaced by spaces, keeping every newline."""
-    return LITERAL_OR_COMMENT.sub(lambda found: re.sub(r"[^\n]", " ", found.group(0)), text)
+    return pattern.sub(lambda found: re.sub(r"[^\n]", " ", found.group(0)), text)
 
 
 def test_item_end(code, start):
@@ -87,23 +99,29 @@ def test_line_mask(code):
 
 
 def non_test_code(text):
-    """Returns the comment-free Rust code outside test items, and how many of its lines hold code."""
+    """Returns the comment-free Rust code outside test items."""
     code = blank_comments_and_strings(text)
     mask = test_line_mask(code)
     lines = code.split("\n")
     if lines and lines[-1] == "" and text.endswith("\n"):
         lines, mask = lines[:-1], mask[: len(lines) - 1]
-    kept = [line for line, test in zip(lines, mask) if not test]
-    return "\n".join(kept), sum(1 for line in kept if line.strip())
+    return "\n".join(line for line, test in zip(lines, mask) if not test)
 
 
-def non_test_line_count(text):
-    return non_test_code(text)[1]
+def code_in(path, text):
+    """Returns a source file's code without its comments and Rust test items, and without its strings except JavaScript's."""
+    if path.endswith(".rs"):
+        return non_test_code(text)
+    return blank_comments_and_strings(text, JS_COMMENT if path.endswith(".mjs") else LITERAL_OR_COMMENT)
+
+
+def non_test_line_count(path, text):
+    return sum(1 for line in code_in(path, text).split("\n") if line.strip())
 
 
 def is_test_file(path):
     name = os.path.basename(path)
-    return name == "tests.rs" or name.endswith("_tests.rs") or "/tests/" in "/" + path
+    return name == "tests.rs" or name.endswith(("_tests.rs", ".test.mjs")) or "/tests/" in "/" + path
 
 
 def use_leaves(tree, prefix=()):
@@ -158,7 +176,7 @@ def ui_references(text):
     A use declaration counts for nothing, so an import alone never makes a file a view. glib, gio and prelude names
     do not count, because rule code reaches for them too.
     """
-    code, _ = non_test_code(text)
+    code = non_test_code(text)
     roots, items = ui_names(code)
     body = re.sub(r"\buse\s+[^;]+;", " ", code)
     count = 0
@@ -170,7 +188,10 @@ def ui_references(text):
     return count
 
 
-def has_ui_code(text):
+def has_ui_code(path, text):
+    """Returns whether a Linux or iPhone file's code names something the app draws with."""
+    if path.endswith(".swift"):
+        return SWIFT_UI.search(code_in(path, text)) is not None
     return ui_references(text) > 0
 
 
@@ -188,7 +209,8 @@ def load_ownership(root):
 
 
 def frozen_files(data):
-    """Maps each Linux file that may not grow to why: the tickets it waits on, or that it mixes views and rules."""
+    """Maps each file that may not grow to why: the tickets it waits on, the rules it copies, or that it mixes views and
+    rules."""
     frozen = {}
     for row in data["rows"]:
         if row.get("state") == "pending":
@@ -197,17 +219,21 @@ def frozen_files(data):
                 frozen.setdefault(path, []).append(
                     "waits on {} to move its rules into core module {}".format(ticket, row.get("core"))
                 )
+            for path in {**row.get("bridge", {}), **row.get("ios", {})}:
+                frozen.setdefault(path, []).append(
+                    "copies a rule of core module {} ({})".format(row.get("core"), row.get("rule"))
+                )
     for path, reason in data["mixed"].items():
         frozen.setdefault(path, []).append("mixes views and rules: " + reason)
     return frozen
 
 
-def listed_linux_files(data):
-    """Returns the Linux files that may hold no UI code: platform code, mixed files and files waiting on a move."""
+def listed_files(data):
+    """Returns the app files that may hold no UI code: platform code, mixed files and files waiting on a move."""
     listed = set(data["platform"]) | set(data["mixed"])
     for row in data["rows"]:
         if row.get("state") == "pending":
-            listed |= set(row.get("linux", {}))
+            listed |= set(row.get("linux", {})) | set(row.get("ios", {}))
     return listed
 
 
@@ -263,7 +289,7 @@ def base_lines(root, base, path):
     if previous is None:
         old = renamed_from(root, base, path)
         previous = base_text(root, base, old) if old else None
-    return non_test_line_count(previous) if previous is not None else 0
+    return non_test_line_count(path, previous) if previous is not None else 0
 
 
 def changed_since(root, base):
@@ -273,7 +299,17 @@ def changed_since(root, base):
     return set(added.splitlines()) | set(untracked.splitlines())
 
 
+def is_under(path, top):
+    return path.startswith(top + "/")
+
+
 def unlisted_rule_file_message(path):
+    if is_under(path, IOS_SOURCES):
+        return (
+            "{path} holds no UI code and is not in {own}. The bridge decides and the iPhone app draws, so a rule belongs "
+            "in {bridge}/, where the next phone app has it too. Code that only the phone needs, such as the keychain or "
+            "the shape of what the bridge sends, goes under platform with its reason."
+        ).format(path=path, own=OWNERSHIP, bridge=BRIDGE_SOURCES)
     return (
         "{path} holds no UI code and is not in {own}. A shared rule belongs in zenterm-core ({core}), ported from "
         "the Mac's Swift, and the Linux view calls it: look for the rule's row in {own} first. Code that only Linux "
@@ -282,10 +318,16 @@ def unlisted_rule_file_message(path):
 
 
 def growth_message(path, reasons, before, now):
+    if is_under(path, BRIDGE_SOURCES):
+        moves = "what copies no shared rule into another file"
+    elif is_under(path, IOS_SOURCES):
+        moves = "a view into a view file or a rule into {}/".format(BRIDGE_SOURCES)
+    else:
+        moves = "a view into a view file or a rule into zenterm-core ({})".format(CORE_SOURCES)
     return (
         "{path} grew from {before} lines of non-test code on its merge base to {now}, and it may not grow: it {why}. Move code "
-        "out of it first, a view into a view file or a rule into zenterm-core ({core}), then make the change."
-    ).format(path=path, before=before, now=now, why="; it ".join(reasons), core=CORE_SOURCES)
+        "out of it first, {moves}, then make the change."
+    ).format(path=path, before=before, now=now, why="; it ".join(reasons), moves=moves)
 
 
 def declared(name, code, pattern):
@@ -300,7 +342,7 @@ def source_files(root, top, extension):
 
 
 def core_modules(root):
-    code, _ = non_test_code(read(root, CORE_LIB))
+    code = non_test_code(read(root, CORE_LIB))
     return set(re.findall(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", code, re.MULTILINE))
 
 
@@ -358,11 +400,9 @@ def check_core_dependencies(root):
 SIDES = (
     ("mac", SWIFT_DECLARATION, MAC_SOURCES, ".swift"),
     ("linux", RUST_DECLARATION, LINUX_SOURCES + "/", ".rs"),
+    ("ios", SWIFT_DECLARATION, IOS_SOURCES + "/", ".swift"),
+    ("bridge", JS_DECLARATION, BRIDGE_SOURCES + "/", ".mjs"),
 )
-
-
-def code_in(path, text):
-    return non_test_code(text)[0] if path.endswith(".rs") else blank_comments_and_strings(text)
 
 
 class Sources:
@@ -456,18 +496,18 @@ def check_rows(root, data, base):
     return problems
 
 
-def check_linux_files(root, data, base):
+def check_app_files(root, data, base):
     problems = []
-    listed = listed_linux_files(data)
-    for path in source_files(root, LINUX_SOURCES, ".rs"):
+    listed = listed_files(data)
+    for path in source_files(root, LINUX_SOURCES, ".rs") + source_files(root, IOS_SOURCES, ".swift"):
         if is_test_file(path) or path in listed:
             continue
-        if not has_ui_code(read(root, path)):
+        if not has_ui_code(path, read(root, path)):
             problems.append(unlisted_rule_file_message(path))
     for path, reasons in sorted(frozen_files(data).items()):
         if not os.path.isfile(os.path.join(root, path)):
             continue
-        before, now = base_lines(root, base, path), non_test_line_count(read(root, path))
+        before, now = base_lines(root, base, path), non_test_line_count(path, read(root, path))
         if now > before:
             problems.append(growth_message(path, reasons, before, now))
     return problems
@@ -484,7 +524,7 @@ def check(root, base_ref):
     except OwnershipError as error:
         return [str(error)]
     missing = repo_files.missing(repo_files.repo_files(root), "bin/lib/rule_ownership.py", READ_SOURCES)
-    return missing + check_rows(root, data, base) + check_linux_files(root, data, base) + check_core_dependencies(root)
+    return missing + check_rows(root, data, base) + check_app_files(root, data, base) + check_core_dependencies(root)
 
 
 def main(arguments):
