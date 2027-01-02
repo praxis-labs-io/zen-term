@@ -33,7 +33,7 @@ use std::{
 use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
-    config::{ConfigDiagnostic, GeneralConfig, TabBarPosition},
+    config::{ConfigDiagnostic, GeneralConfig, TabBarPosition, config_range},
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     naming::pane_header,
@@ -41,6 +41,7 @@ use zenterm_core::{
     theme::ThemeFile,
     xdg::XdgPaths,
 };
+use zenterm_ghostty::{ScreenFilePath, Scroll};
 
 /// A menu item's label and what picking it runs.
 pub(crate) type MenuItem = (String, Box<dyn Fn(&Rc<Window>)>);
@@ -172,6 +173,7 @@ pub(crate) fn fit_width(label: &gtk4::Label, room: impl Fn(&gtk4::Label) -> i32 
 /// Whether the window runs `cmd` itself, because it needs the window or a view the shell does not hold.
 pub(super) fn runs_in_window(cmd: C) -> bool {
     pages::runs(cmd)
+        || runs_in_terminal(cmd)
         || matches!(
             cmd,
             C::NewWindow
@@ -183,7 +185,28 @@ pub(super) fn runs_in_window(cmd: C) -> bool {
                 | C::ToggleWorkspacePicker
                 | C::ToggleAgentPicker
                 | C::NextWaitingAgent
+                | C::IncreaseFontSize
+                | C::DecreaseFontSize
+                | C::ResetFontSize
         )
+}
+fn runs_in_terminal(cmd: C) -> bool {
+    matches!(
+        cmd,
+        C::ScrollToTop
+            | C::ScrollToBottom
+            | C::ScrollPageUp
+            | C::ScrollPageDown
+            | C::ScrollToSelection
+            | C::JumpToPreviousPrompt
+            | C::JumpToNextPrompt
+            | C::ClearScreen
+            | C::SelectAll
+            | C::PasteSelection
+            | C::WriteScreenFile
+            | C::WriteScreenFileCopy
+            | C::WriteScreenFileOpen
+    )
 }
 fn register_icons(display: &gdk::Display) {
     static RESOURCE: std::sync::Once = std::sync::Once::new();
@@ -1318,6 +1341,46 @@ impl Window {
         let effect = self.shell.borrow_mut().dispatch(action, rect);
         self.apply(effect)
     }
+    fn focused_content(&self) -> Content {
+        if let Some((_, widget)) = self.shown_tool() {
+            return Content::Terminal(widget);
+        }
+        let s = self.shell.borrow();
+        match &self.views.borrow()[&s.space().active()].panes[&s.page().focus].content {
+            Content::Terminal(widget) => Content::Terminal(widget.clone()),
+            Content::Page(page, header) => Content::Page(page.clone(), header.clone()),
+        }
+    }
+    fn run_in_terminal(&self, cmd: C) {
+        let Content::Terminal(widget) = self.focused_content() else {
+            return;
+        };
+        _ = match cmd {
+            C::ScrollToTop => widget.scroll(Scroll::Top),
+            C::ScrollToBottom => widget.scroll(Scroll::Bottom),
+            C::ScrollPageUp => widget.scroll(Scroll::PageUp),
+            C::ScrollPageDown => widget.scroll(Scroll::PageDown),
+            C::ScrollToSelection => widget.scroll(Scroll::Selection),
+            C::JumpToPreviousPrompt => widget.scroll(Scroll::PreviousPrompt),
+            C::JumpToNextPrompt => widget.scroll(Scroll::NextPrompt),
+            C::ClearScreen => widget.clear_screen(),
+            C::SelectAll => widget.select_all(),
+            C::PasteSelection => widget.paste_selection(),
+            C::WriteScreenFile => widget.write_screen_file(ScreenFilePath::Paste),
+            C::WriteScreenFileCopy => widget.write_screen_file(ScreenFilePath::Copy),
+            C::WriteScreenFileOpen => widget.write_screen_file(ScreenFilePath::Open),
+            _ => false,
+        }
+    }
+    fn step_font_size(&self, points: f64) {
+        let range = config_range("font-size").expect("font-size has a range");
+        self.host
+            .resize_font(&|size| (size + points).clamp(range.min, range.max))
+    }
+    fn reset_font_size(&self) {
+        let size = self.shell.borrow().config.font_size;
+        self.host.resize_font(&|_| size)
+    }
     pub(crate) fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
@@ -1336,30 +1399,15 @@ impl Window {
                 self.refresh()
             }
             Effect::ToolFloat(id) => self.toggle_tool(&id),
-            Effect::Host(action) => {
-                let content = self
-                    .shown_tool()
-                    .map(|(_, widget)| Content::Terminal(widget));
-                let focused = || {
-                    let s = self.shell.borrow();
-                    let id = s.page().focus;
-                    match &self.views.borrow()[&s.space().active()].panes[&id].content {
-                        Content::Terminal(widget) => Content::Terminal(widget.clone()),
-                        Content::Page(page, header) => Content::Page(page.clone(), header.clone()),
-                    }
-                };
-                match (action, content.unwrap_or_else(focused)) {
-                    (Action::CopyToClipboard, Content::Terminal(widget)) => {
-                        _ = widget.copy_selection()
-                    }
-                    (Action::PasteFromClipboard, Content::Terminal(widget)) => {
-                        _ = widget.paste_clipboard()
-                    }
-                    (Action::CopyToClipboard, Content::Page(page, _)) => page.copy(),
-                    (Action::PasteFromClipboard, Content::Page(page, _)) => page.paste(),
-                    (action, _) => eprintln!("No terminal host for {}", action.token()),
+            Effect::Host(action) => match (action, self.focused_content()) {
+                (Action::CopyToClipboard, Content::Terminal(widget)) => _ = widget.copy_selection(),
+                (Action::PasteFromClipboard, Content::Terminal(widget)) => {
+                    _ = widget.paste_clipboard()
                 }
-            }
+                (Action::CopyToClipboard, Content::Page(page, _)) => page.copy(),
+                (Action::PasteFromClipboard, Content::Page(page, _)) => page.paste(),
+                (action, _) => eprintln!("No terminal host for {}", action.token()),
+            },
             Effect::Window(cmd) => match cmd {
                 C::CloseWindow => self.window().close(),
                 C::NewWindow => self.window().application().unwrap().activate(),
@@ -1368,6 +1416,10 @@ impl Window {
                 C::ToggleAgentPicker => self.toggle_palette(Kind::Agents),
                 C::NextWaitingAgent => palette::jump_to_waiting(self),
                 cmd if pages::runs(cmd) => pages::run(self, cmd),
+                cmd if runs_in_terminal(cmd) => self.run_in_terminal(cmd),
+                C::IncreaseFontSize => self.step_font_size(1.0),
+                C::DecreaseFontSize => self.step_font_size(-1.0),
+                C::ResetFontSize => self.reset_font_size(),
                 C::FillScreen => {
                     let w = self.window();
                     w.set_fullscreened(!w.is_fullscreen())
@@ -1375,6 +1427,11 @@ impl Window {
                 _ => self.rename(cmd == C::RenameWorkspace),
             },
         }
+    }
+    // A text field and a page use some terminal shortcuts themselves, such as Shift+Home.
+    fn leaves_to_field_or_page(&self, action: &Action, editing: bool) -> bool {
+        matches!(action, Action::Command(cmd) if runs_in_terminal(*cmd))
+            && (editing || matches!(self.focused_content(), Content::Page(..)))
     }
     fn keys(self: &Rc<Self>, window: &gtk4::ApplicationWindow) {
         let keys = gtk4::EventControllerKey::new();
@@ -1413,6 +1470,7 @@ impl Window {
             }
             if ui.palette.kind().is_some() && !palette::passes(&action)
                 || pages::passes(&ui, &action)
+                || ui.leaves_to_field_or_page(&action, editing)
             {
                 return glib::Propagation::Proceed;
             }

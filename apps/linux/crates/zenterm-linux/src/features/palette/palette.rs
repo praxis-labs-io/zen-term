@@ -76,6 +76,7 @@ enum Category {
     Workspaces,
     Tabs,
     Panes,
+    Terminal,
     Pages,
     Tools,
     Window,
@@ -88,6 +89,7 @@ impl Category {
             Self::Workspaces => "Workspaces",
             Self::Tabs => "Tabs",
             Self::Panes => "Panes",
+            Self::Terminal => "Terminal",
             Self::Pages => "Pages",
             Self::Tools => "Tools",
             Self::Window => "Window",
@@ -99,6 +101,7 @@ impl Category {
             Self::Workspaces => brand::WORKSPACE,
             Self::Tabs => brand::TAB,
             Self::Panes => brand::PANE,
+            Self::Terminal => brand::SHELL,
             Self::Pages => crate::features::pages::page_surface::WEB,
             Self::Tools => brand::TOOL,
             Self::Window => brand::WINDOW,
@@ -224,6 +227,31 @@ const CATALOG: &[(R, &str, Category)] = {
         (P(C::EqualizeAllPanes), "Equalize All Panes", Panes),
         (P(C::ToggleFocusMode), "Focus Mode", Panes),
         (P(C::ClosePane), "Close Pane", Panes),
+        (P(C::ScrollPageUp), "Scroll Page Up", Terminal),
+        (P(C::ScrollPageDown), "Scroll Page Down", Terminal),
+        (P(C::ScrollToTop), "Scroll to Top", Terminal),
+        (P(C::ScrollToBottom), "Scroll to Bottom", Terminal),
+        (
+            P(C::JumpToPreviousPrompt),
+            "Jump to Previous Prompt",
+            Terminal,
+        ),
+        (P(C::JumpToNextPrompt), "Jump to Next Prompt", Terminal),
+        (P(C::ScrollToSelection), "Scroll to Selection", Terminal),
+        (P(C::SelectAll), "Select All", Terminal),
+        (P(C::ClearScreen), "Clear Screen", Terminal),
+        (P(C::PasteSelection), "Paste Selection", Terminal),
+        (P(C::WriteScreenFile), "Write Screen to File", Terminal),
+        (
+            P(C::WriteScreenFileCopy),
+            "Write Screen to File, Copy Path",
+            Terminal,
+        ),
+        (
+            P(C::WriteScreenFileOpen),
+            "Write Screen to File and Open",
+            Terminal,
+        ),
         (P(C::NewPageTab), "New Page in New Tab", Pages),
         (P(C::NewPageLeft), "New Page Left", Pages),
         (P(C::NewPageRight), "New Page Right", Pages),
@@ -235,6 +263,9 @@ const CATALOG: &[(R, &str, Category)] = {
         (P(C::FocusSidebar), "Focus Sidebar", Window),
         (P(C::CloseWindow), "Close Window", Window),
         (P(C::ReloadConfig), "Reload Config", App),
+        (P(C::IncreaseFontSize), "Increase Font Size", App),
+        (P(C::DecreaseFontSize), "Decrease Font Size", App),
+        (P(C::ResetFontSize), "Reset Font Size", App),
     ]
 };
 
@@ -1161,6 +1192,7 @@ mod tests {
         }
         let numbered: Vec<_> = items
             .iter()
+            .filter(|i| !matches!(i.target, Target::Action(KeyAction::Command(_))))
             .filter(|i| i.title.starts_with("Select ") || i.title.starts_with("Show "))
             .map(|i| format!("{}: {}", i.title, keys(i)))
             .collect();

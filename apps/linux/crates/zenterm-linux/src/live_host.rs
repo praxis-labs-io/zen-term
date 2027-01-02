@@ -709,6 +709,19 @@ impl PaneHost for LiveHost {
         }
     }
 
+    fn resize_font(&self, resize: &dyn Fn(f64) -> f64) {
+        let mut config = self.0.config.borrow_mut();
+        let size = config.font_size.map(resize);
+        if size == config.font_size {
+            return;
+        }
+        config.font_size = size;
+        let (panes, tools) = (self.0.panes.borrow(), self.0.tools.borrow());
+        for mounted in panes.values().chain(tools.values()) {
+            mounted.host.apply_config(&config)
+        }
+    }
+
     fn dock(&self, id: i64) -> bool {
         let Some(token) = self.0.panes.borrow().get(&id).map(|m| m.token) else {
             return true;
