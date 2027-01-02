@@ -22,13 +22,11 @@ const MARKDOWN_STYLESHEET: &str =
     include_str!("../../../../../../../cli/Sources/AgentSetup/Pages/markdown/markdown.css");
 const MERMAID: &str =
     include_str!("../../../../../../../cli/Sources/AgentSetup/Pages/markdown/mermaid.min.js");
-const CODE: &str = include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/code.js");
-const CODE_STYLESHEET: &str =
-    include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/code.css");
-const CSV: &str = include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/csv.js");
-const TABLE: &str = include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/table.js");
-const TABLE_STYLESHEET: &str =
-    include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/table.css");
+const CODE: &str = include_str!("../../../../../../../core/assets/page/code.js");
+const CODE_STYLESHEET: &str = include_str!("../../../../../../../core/assets/page/code.css");
+const CSV: &str = include_str!("../../../../../../../core/assets/page/csv.js");
+const TABLE: &str = include_str!("../../../../../../../core/assets/page/table.js");
+const TABLE_STYLESHEET: &str = include_str!("../../../../../../../core/assets/page/table.css");
 const REDRAWS: &str = "globalThis.zenMarkdown?.redraw(); null";
 const AWAITS_DIAGRAMS: &str = "await globalThis.zenMarkdown?.drawn(); return true;";
 

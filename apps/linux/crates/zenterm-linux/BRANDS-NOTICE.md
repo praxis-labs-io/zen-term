@@ -1,6 +1,6 @@
 # Brand marks
 
-The process and agent marks the Linux chrome draws in pane headers, tab chips and the Agents list come from `apps/macos/Sources/ZenTerm/Resources`, and compile into the binary with this notice. Each mark stays the property of its owner.
+The process and agent marks the Linux chrome draws in pane headers, tab chips and the Agents list come from `core/assets/icons`, and compile into the binary with this notice. Each mark stays the property of its owner.
 
 ## Simple Icons
 

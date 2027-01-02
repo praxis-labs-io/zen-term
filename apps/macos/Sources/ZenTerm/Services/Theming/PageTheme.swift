@@ -10,7 +10,7 @@ enum PageTheme {
     nonisolated static func resource(_ name: String, _ type: String, in folder: String) -> String? {
         guard
             let url = ZenTermResources.bundle.url(
-                forResource: name, withExtension: type, subdirectory: "Resources/\(folder)")
+                forResource: name, withExtension: type, subdirectory: "assets/\(folder)")
         else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
     }

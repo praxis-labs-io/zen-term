@@ -16,9 +16,8 @@ use zenterm_core::pages::{
 // The content world the theme script runs in, as the Mac's `PageThemeScript.world`.
 pub const THEME_WORLD: &str = "theme";
 pub(super) const BASE_STYLESHEET: &str =
-    include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/base.css");
-const FILE_STYLESHEET: &str =
-    include_str!("../../../../../../macos/Sources/ZenTerm/Resources/page/file.css");
+    include_str!("../../../../../../../core/assets/page/base.css");
+const FILE_STYLESHEET: &str = include_str!("../../../../../../../core/assets/page/file.css");
 
 static NEXT_PAGE: AtomicU64 = AtomicU64::new(1);
 

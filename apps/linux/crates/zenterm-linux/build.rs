@@ -3,8 +3,8 @@ mod icon_outline;
 
 use std::{env, fs, path::PathBuf, process::Command};
 
-// The Mac app's brand marks are filled paths already, so they skip the outline that `icons/` and its chip glyphs take.
-const BRAND_MARKS: &str = "../../../macos/Sources/ZenTerm/Resources";
+// The brand marks are filled paths already, so they skip the outline that `icons/` and its chip glyphs take.
+const BRAND_MARKS: &str = "../../../../core/assets/icons";
 
 fn main() {
     let lib = env::var("DEP_GHOSTTY_LIB").unwrap();
