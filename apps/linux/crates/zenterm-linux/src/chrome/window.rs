@@ -1,15 +1,19 @@
 use super::{
     css::{self, IconButtonSize},
     keycap,
-    notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
+    notices::Notices,
+    notify::{DesktopNotifier, NotificationSink, Recorder},
+    refusals::refusal,
     state::{Effect, Page, Shell, Slot},
     store::{self, LayoutStore, LocalStore},
     terminals::{self, Fact, Status, TerminalReports},
 };
 use crate::features::machines::machine_appearance::{self, MachineAppearances};
 use crate::features::{
-    agents::attention::{AgentState, AttentionTracker, Change, Signal, Update},
+    agents::attention::{AgentState, AttentionTracker},
+    agents::attention_cards::AttentionCards,
     agents::lineage::LiveAgents,
+    agents::reports::Update,
     nav_drag::dnd::{self, Payload},
     pages::pages,
     palette::palette::{self, Kind, Palette},
@@ -37,6 +41,7 @@ use zenterm_core::{
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     naming::pane_header,
+    notices::notice_font_size,
     panes::PaneRect,
     theme::ThemeFile,
     xdg::XdgPaths,
@@ -94,7 +99,9 @@ pub struct Window {
     pub drag: Cell<Option<Payload>>,
     pub(crate) bar: gtk4::Box,
     pub(crate) notifier: Rc<dyn NotificationSink>,
-    offline_notices: RefCell<crate::features::machines::offline_gate::OfflineNotices>,
+    pub(crate) notices: Rc<Notices>,
+    pub(crate) cards: RefCell<AttentionCards>,
+    config_notice: Cell<Option<i64>>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     pub(crate) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
@@ -181,6 +188,8 @@ pub(super) fn runs_in_window(cmd: C) -> bool {
                 | C::RenameTab
                 | C::RenameWorkspace
                 | C::FillScreen
+                | C::DismissToast
+                | C::DismissAllToasts
                 | C::ToggleCommandPalette
                 | C::ToggleWorkspacePicker
                 | C::ToggleAgentPicker
@@ -439,6 +448,7 @@ impl Window {
         let layer = gtk4::Overlay::new();
         layer.set_child(Some(&stack));
         body.append(&layer);
+        let notices = Notices::over(&frame);
         palette.mount(&frame, &stack);
         let tools = gtk4::Box::new(Horizontal, Spacing::S4);
         tools.add_css_class("bar");
@@ -487,7 +497,9 @@ impl Window {
             lineage_keys: RefCell::default(),
             terminals: RefCell::default(),
             drag: Cell::new(None),
-            offline_notices: RefCell::default(),
+            notices,
+            cards: RefCell::default(),
+            config_notice: Cell::new(None),
             notifier: match &recorder {
                 Some(recorder) => recorder.clone(),
                 None => {
@@ -508,6 +520,7 @@ impl Window {
         let weak = Rc::downgrade(&ui);
         window.connect_is_active_notify(move |_| {
             if let Some(ui) = weak.upgrade() {
+                ui.notices.set_present(ui.is_active());
                 ui.see()
             }
         });
@@ -589,9 +602,12 @@ impl Window {
             }
         };
         if super::config_problems::changed(&problems, &self.announced.borrow()) {
-            if let Some(notice) = super::config_problems::notice(&problems) {
-                self.notifier.notify(&notice)
+            if let Some(last) = self.config_notice.take() {
+                self.notices.dismiss(last)
             }
+            let notice = super::config_problems::notice(&problems);
+            self.config_notice
+                .set(notice.map(|notice| self.notices.tell_until_dismissed(notice)));
             self.announced.replace(problems);
         }
         let settings = (config, theme);
@@ -618,6 +634,9 @@ impl Window {
             reduce_motion: shell.config.reduce_motion,
         });
         super::spinner::refresh();
+        self.notices.set_lasts(std::time::Duration::from_secs_f64(
+            shell.config.toast_duration,
+        ));
         let gap = shell.config.pane_gap as i32;
         self.root.set_spacing(gap);
         self.body.set_spacing(gap);
@@ -988,12 +1007,8 @@ impl Window {
             view
         })
     }
-    fn signal(&self, change: Change) {
-        match change.signal {
-            Some(Signal::Notify(notice)) => self.notifier.notify(&notice),
-            Some(Signal::Close(pane)) => self.notifier.close(pane),
-            None => (),
-        }
+    pub(crate) fn is_active(&self) -> bool {
+        self.window.upgrade().is_some_and(|w| w.is_active())
     }
     fn see(self: &Rc<Self>) {
         let shell = self.shell.borrow();
@@ -1001,20 +1016,21 @@ impl Window {
         for pane in attention.retain(|pane| shell.holds(pane)) {
             self.notifier.close(pane)
         }
-        if self.window.upgrade().is_some_and(|w| w.is_active()) {
+        if self.is_active() {
             let tab = shell.space().active();
             let page = shell.page();
             let arrived = self.seen_tab.replace(Some(tab)) != Some(tab);
             for &pane in page.terminals.keys() {
                 if pane == page.focus || (arrived && page.visible(pane)) {
-                    self.signal(attention.see(pane))
+                    self.signal(attention.see(pane).signal)
                 }
             }
         }
         drop((attention, shell));
+        self.settle_cards();
         self.marks()
     }
-    fn marks(self: &Rc<Self>) {
+    pub(crate) fn marks(self: &Rc<Self>) {
         let shell = self.shell.borrow();
         let attention = self.attention.borrow();
         for (scope, dot) in self.dots.borrow().iter() {
@@ -1119,8 +1135,7 @@ impl Window {
         self.take_status(pane, update, false)
     }
     fn take_status(self: &Rc<Self>, pane: i64, update: Update, kept: bool) {
-        let active = self.window.upgrade().is_some_and(|w| w.is_active());
-        let watched = active && self.shell.borrow().page().focus == pane;
+        let watched = self.is_active() && self.shell.borrow().page().focus == pane;
         if matches!(update, Update::Report(_)) {
             self.live_agents.borrow_mut().reported(pane)
         }
@@ -1134,7 +1149,7 @@ impl Window {
         drop(attention);
         self.show_names();
         let shown = change.shown;
-        self.signal(change);
+        self.signal(change.signal);
         if shown {
             return self.marks();
         }
@@ -1198,6 +1213,7 @@ impl Window {
                     named(button, label, names.workspace(space))
                 }
             }
+            self.name_cards(&shell, names)
         });
         drop(shell);
         self.brands();
@@ -1228,7 +1244,7 @@ impl Window {
         }
         self.window().present();
         let change = self.attention.borrow_mut().see(pane);
-        self.signal(change);
+        self.signal(change.signal);
         self.refresh()
     }
     pub fn hide(self: &Rc<Self>, pane: i64) {
@@ -1338,8 +1354,7 @@ impl Window {
         self.show_toggles()
     }
     pub fn run(self: &Rc<Self>, action: Action) {
-        let rect = self.rect();
-        let effect = self.shell.borrow_mut().dispatch(action, rect);
+        let effect = self.dispatch(action);
         self.apply(effect)
     }
     fn focused_content(&self) -> Option<Content> {
@@ -1377,26 +1392,29 @@ impl Window {
     }
     fn step_font_size(&self, points: f64) {
         let range = config_range("font-size").expect("font-size has a range");
-        self.host
-            .resize_font(&|size| (size + points).clamp(range.min, range.max))
+        self.resize_font(&|size| (size + points).clamp(range.min, range.max))
     }
     fn reset_font_size(&self) {
         let size = self.shell.borrow().config.font_size;
-        self.host.resize_font(&|_| size)
+        self.resize_font(&|_| size)
+    }
+    fn resize_font(&self, resize: &dyn Fn(f64) -> f64) {
+        if let Some(size) = self.host.resize_font(resize) {
+            self.notices.read_out(&notice_font_size(size))
+        }
+    }
+    fn dispatch(&self, action: Action) -> Effect {
+        let (rect, float) = (self.rect(), self.open_float());
+        let refused = refusal(&self.shell.borrow(), &action, rect, float);
+        match refused {
+            Some(notice) => Effect::Refused(notice),
+            None => self.shell.borrow_mut().dispatch(action, rect),
+        }
     }
     pub(crate) fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
-            Effect::Refused(refusal) => {
-                let now = std::time::Instant::now();
-                if self.offline_notices.borrow_mut().allows(&refusal, now) {
-                    self.notifier.notify(&Notice {
-                        pane: None,
-                        summary: refusal.title,
-                        body: refusal.message,
-                    })
-                }
-            }
+            Effect::Refused(notice) => self.notices.refuse(notice),
             Effect::Reload => {
                 self.reload(true);
                 self.refresh()
@@ -1419,7 +1437,9 @@ impl Window {
                 C::ToggleCommandPalette => self.toggle_palette(Kind::Commands),
                 C::ToggleWorkspacePicker => self.toggle_palette(Kind::Workspaces),
                 C::ToggleAgentPicker => self.toggle_palette(Kind::Agents),
-                C::NextWaitingAgent => palette::jump_to_waiting(self),
+                C::NextWaitingAgent => self.jump_to_waiting(),
+                C::DismissToast => self.notices.dismiss_oldest(),
+                C::DismissAllToasts => self.notices.dismiss_all(),
                 cmd if pages::runs(cmd) => pages::run(self, cmd),
                 cmd if runs_in_terminal(cmd) => self.run_in_terminal(cmd),
                 C::IncreaseFontSize => self.step_font_size(1.0),
@@ -1479,8 +1499,7 @@ impl Window {
             {
                 return glib::Propagation::Proceed;
             }
-            let rect = ui.rect();
-            let effect = ui.shell.borrow_mut().dispatch(action, rect);
+            let effect = ui.dispatch(action);
             if effect.unhandled() {
                 return glib::Propagation::Proceed;
             }

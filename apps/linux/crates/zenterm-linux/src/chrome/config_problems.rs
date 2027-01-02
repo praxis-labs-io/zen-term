@@ -1,7 +1,9 @@
-use super::notify::Notice;
-use zenterm_core::config::ConfigDiagnostic;
+use zenterm_core::{
+    config::ConfigDiagnostic,
+    notices::{Notice, NoticeVariant},
+};
 
-/// The notification for `diagnostics`, as the Mac's `ConfigWarning.toast(for:)` words its toast: one problem by
+/// The notice for `diagnostics`, as the Mac's `ConfigWarning.toast(for:)` words its toast: one problem by
 /// its headline and message, several counted, each by its title and detail.
 pub fn notice(diagnostics: &[ConfigDiagnostic]) -> Option<Notice> {
     let [only] = diagnostics else {
@@ -11,16 +13,16 @@ pub fn notice(diagnostics: &[ConfigDiagnostic]) -> Option<Notice> {
             .map(|words| format!("{}:\n{}", words.title, words.detail))
             .collect();
         return (!summaries.is_empty()).then(|| Notice {
-            pane: None,
-            summary: format!("{} Problems in Your Config", summaries.len()),
-            body: summaries.join("\n\n"),
+            variant: NoticeVariant::Warning,
+            title: format!("{} Problems in Your Config", summaries.len()),
+            message: summaries.join("\n\n"),
         });
     };
     let words = only.words();
     Some(Notice {
-        pane: None,
-        summary: words.headline,
-        body: words.message,
+        variant: NoticeVariant::Warning,
+        title: words.headline,
+        message: words.message,
     })
 }
 
@@ -43,7 +45,7 @@ mod tests {
     fn a_bad_float_line_warns_in_the_macs_words() {
         let one = |text| {
             let notice = notice(&parsed(text)).unwrap();
-            (notice.summary, notice.body)
+            (notice.title, notice.message)
         };
         assert_eq!(
             one("float = command:lazygit key:ctrl+g"),
@@ -80,9 +82,9 @@ mod tests {
             "float = title:Git key:ctrl+g\nfloat = title:Top command:btop key:ctrl+t height:x",
         ))
         .unwrap();
-        assert_eq!(notice.summary, "2 Problems in Your Config");
+        assert_eq!(notice.title, "2 Problems in Your Config");
         assert_eq!(
-            notice.body,
+            notice.message,
             "Git:\nmissing command:\n\nTop:\nheight:x isn't valid"
         );
         assert_eq!(super::notice(&[]), None);

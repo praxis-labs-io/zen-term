@@ -16,6 +16,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction as Action,
     layout::{self, Pane, Record, Terminal},
+    notices::{Notice, NoticeVariant},
     pages::{PageDeliveryRefusal, page_theme_variables},
     panes::{Direction, PaneFloor, SplitAxis},
 };
@@ -301,10 +302,10 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
         return;
     }
     if ui.shell.borrow().space().machine.is_some() {
-        return ui.notifier.notify(&crate::chrome::notify::Notice {
-            pane: None,
-            summary: "Can't Open a Page".to_string(),
-            body: LOCAL_ONLY.to_string(),
+        return ui.notices.tell(Notice {
+            variant: NoticeVariant::Warning,
+            title: "Can't Open a Page".to_string(),
+            message: LOCAL_ONLY.to_string(),
         });
     }
     let rect = ui.rect();

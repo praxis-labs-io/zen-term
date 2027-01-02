@@ -224,9 +224,10 @@
 
 # ─── Notifications ───────────────────────────────────────────────────────────
 
-# Post a macOS banner when an agent needs attention and ZenTerm is not the front
-# app. macOS decides whether the banner appears at all, under System Settings >
-# Notifications; this is the switch on ZenTerm's side.
+# Post a macOS banner, or a desktop notification on Linux, when an agent needs
+# attention and ZenTerm is not the front app. macOS decides whether the banner
+# appears at all, under System Settings > Notifications; this is the switch on
+# ZenTerm's side.
 # In-app Settings edit: applies live.
 # agent-notifications = true          # true | false
 

@@ -1,13 +1,14 @@
 // Refuses a change to an offline machine's workspace, as the Mac's OfflineMachineGate does.
 use crate::chrome::state::{Shell, Slot};
-use crate::features::sidebar::workspace_order::Refusal;
 use crate::sync::Reach;
-use std::collections::HashMap;
-use std::time::{Duration, Instant};
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
+use zenterm_core::{
+    commands::CommandId as C,
+    keymap::KeyAction as Action,
+    notices::{Notice, NoticeVariant},
+};
 
 /// A change the gate refuses, titled as the Mac's `OfflineMachineGate.Action`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfflineAction {
     Split,
     OpenTab,
@@ -37,48 +38,28 @@ pub fn message(machine: &str) -> String {
     format!("{machine} is not connected, so its workspaces can't change.")
 }
 
-// Held chords auto-repeat, so the Mac's ToastThrottle shows one refusal once in this long.
-const THROTTLE: Duration = Duration::from_secs(3);
-
-/// When each machine's refusal of each action last showed, by machine id, so a held chord shows one notice.
-#[derive(Default)]
-pub struct OfflineNotices {
-    shown: HashMap<(String, OfflineAction), Instant>,
-}
-
-impl OfflineNotices {
-    /// Whether a refusal from the gate shows at `now`. Any other refusal always shows.
-    pub fn allows(&mut self, refusal: &Refusal, now: Instant) -> bool {
-        let Some(key) = refusal.offline.clone() else {
-            return true;
-        };
-        if let Some(&at) = self.shown.get(&key)
-            && now.saturating_duration_since(at) < THROTTLE
-        {
-            return false;
-        }
-        self.shown.insert(key, now);
-        true
-    }
-}
-
 impl Shell {
     /// The refusal of `action` on the workspace at `space` while its machine is unreachable, needs a login or needs
     /// an update. A machine that is connecting refuses nothing: a dropped line redials in under a second.
-    pub fn offline_refusal(&self, space: usize, action: OfflineAction) -> Option<Refusal> {
+    pub fn offline_refusal(&self, space: usize, action: OfflineAction) -> Option<Notice> {
         let id = &self.spaces.get(space)?.machine.as_ref()?.id;
         let listed = self.machines.iter().find(|l| l.machine.id == *id)?;
-        (listed.reach == Reach::Offline).then(|| Refusal {
+        (listed.reach == Reach::Offline).then(|| Notice {
+            variant: NoticeVariant::Info,
             title: format!("Can't {}", action.title()),
             message: message(&listed.machine.name),
-            offline: Some((id.clone(), action)),
         })
+    }
+
+    /// The refusal of `action` in the selected workspace.
+    pub fn offline_refuses(&self, action: &Action) -> Option<Notice> {
+        self.offline_refusal(self.selected, self.gated(action)?)
     }
 
     /// What the gate checks before the selected workspace runs `action`, as the Mac's shortcuts, buttons and palette
     /// commands check it. A drawer that holds its terminal opens, a float pane minimizes, and a shown tool float takes
     /// the pane chords.
-    pub(crate) fn gated(&self, action: &Action) -> Option<OfflineAction> {
+    fn gated(&self, action: &Action) -> Option<OfflineAction> {
         let Action::Command(cmd) = action else {
             return None;
         };
@@ -212,13 +193,6 @@ mod tests {
             }
         }
         let mut shell = air(Reach::Offline);
-        let Effect::Refused(refusal) = run(&mut shell, Action::Command(C::SplitVertical)) else {
-            panic!("not refused")
-        };
-        assert_eq!(
-            refusal.offline,
-            Some(("core-air".into(), OfflineAction::Split))
-        );
         shell.selected = 0;
         assert_eq!(command(&mut shell, C::SplitVertical), None);
     }
@@ -258,32 +232,5 @@ mod tests {
         reach(&mut shell, Reach::Connected);
         assert_eq!(shell.rename(false, "film"), Ok(()));
         assert_eq!(shell.page().tab.name.as_deref(), Some("film"));
-    }
-
-    fn refusal(machine: &str, action: OfflineAction) -> Refusal {
-        Refusal {
-            title: String::new(),
-            message: String::new(),
-            offline: Some((machine.into(), action)),
-        }
-    }
-
-    #[test]
-    fn a_refusal_shows_once_per_machine_and_action_in_three_seconds() {
-        let mut notices = OfflineNotices::default();
-        let start = Instant::now();
-        let at = |ms| start + Duration::from_millis(ms);
-        let split = refusal("core-air", OfflineAction::Split);
-        assert!(notices.allows(&split, at(0)));
-        assert!(!notices.allows(&split, at(2999)));
-        assert!(notices.allows(&refusal("core-air", OfflineAction::Close), at(10)));
-        assert!(notices.allows(&refusal("core-book", OfflineAction::Split), at(20)));
-        assert!(notices.allows(&split, at(3000)));
-        let other = Refusal {
-            offline: None,
-            ..split.clone()
-        };
-        assert!(notices.allows(&other, at(3001)));
-        assert!(notices.allows(&other, at(3002)));
     }
 }

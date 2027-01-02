@@ -4,7 +4,10 @@ use crate::chrome::{
     state::{Page, Shell, Space},
     terminals::{Foreground, TerminalReports},
 };
-use crate::features::agents::attention::{AgentState, AttentionTracker, Report, Update};
+use crate::features::agents::{
+    attention::{AgentState, AttentionTracker},
+    reports::{Report, Update},
+};
 use std::sync::OnceLock;
 use zenterm_core::{
     agents::is_turn_over,

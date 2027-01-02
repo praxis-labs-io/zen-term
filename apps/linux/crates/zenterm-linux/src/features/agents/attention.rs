@@ -1,8 +1,8 @@
 // Each pane's agent report and unseen attention, and the state a pane, a tab or a workspace shows for it.
 
-use crate::chrome::notify::Notice;
+use super::reports::{Report, Update};
 use std::collections::HashMap;
-use zenterm_ghostty::{Event, State};
+use zenterm_core::notices::{NoticeCardCause, NoticeVariant, notice_agent_message};
 
 // Ordered by what a tab or a workspace shows when its panes disagree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,68 +37,19 @@ impl AgentState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Report {
-    pub state: AgentState,
-    pub app: String,
-    pub message: String,
-    pub title: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Update {
-    Report(Report),
-    Clear,
-}
-
-impl Update {
-    pub fn surface(event: &Event) -> Option<Self> {
-        let Event::ProgramStatus {
-            state,
-            app,
-            message,
-            title,
-            ..
-        } = event
-        else {
-            return None;
-        };
-        let state = match state {
-            State::Idle => AgentState::Idle,
-            State::Working => AgentState::Working,
-            State::Done => AgentState::Done,
-            State::Blocked => AgentState::Blocked,
-            State::Error => AgentState::Error,
-            State::Clear => return Some(Self::Clear),
-        };
-        Some(Self::Report(Report {
-            state,
-            app: app.clone(),
-            message: message.clone(),
-            title: title.clone(),
-        }))
-    }
-
-    pub fn server(state: &str, app: &str, message: &str, title: &str) -> Option<Self> {
-        let state = match state {
-            "idle" => AgentState::Idle,
-            "working" => AgentState::Working,
-            "done" => AgentState::Done,
-            "blocked" => AgentState::Blocked,
-            "error" => AgentState::Error,
-            _ => return None,
-        };
-        Some(Self::Report(Report {
-            state,
-            app: app.into(),
-            message: message.into(),
-            title: title.into(),
-        }))
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Signal {
-    Notify(Notice),
+    /// News of a pane for its tab's card, and for the desktop when it is an ask.
+    Card {
+        pane: i64,
+        cause: NoticeCardCause,
+        variant: NoticeVariant,
+        message: String,
+    },
+    /// The words of an agent whose finished turn nobody has seen, for the desktop alone.
+    Words {
+        pane: i64,
+        message: String,
+    },
     Close(i64),
 }
 
@@ -145,18 +96,36 @@ impl AttentionTracker {
     fn take(&mut self, pane: i64, update: Update, watched: bool, turn_ends_alert: bool) -> Change {
         let before = self.shown(pane);
         let was_unread = self.unread(pane);
-        let Update::Report(report) = update else {
-            self.agents.remove(&pane);
-            return Change {
-                shown: before != AgentState::Idle,
-                signal: was_unread.then_some(Signal::Close(pane)),
-            };
+        let report = match update {
+            Update::Report(report) => report,
+            Update::Clear => {
+                self.agents.remove(&pane);
+                return Change {
+                    shown: before != AgentState::Idle,
+                    signal: was_unread.then_some(Signal::Close(pane)),
+                };
+            }
+            Update::Notified(message) => return self.notified(pane, message),
+            Update::CommandEnded(end) => match self.agents.get(&pane) {
+                Some(agent) if end.crashed => Report {
+                    state: AgentState::Error,
+                    kind: None,
+                    message: end.message,
+                    ..agent.report.clone()
+                },
+                _ => {
+                    return Change {
+                        shown: false,
+                        signal: end.long.then(|| completed(pane, end.variant, end.message)),
+                    };
+                }
+            },
         };
         let entered = self.agents.get(&pane).map(|a| a.report.state) != Some(report.state);
         let alerts = report.state.alerts() && (turn_ends_alert || !report.state.ends_turn());
         let unread = !watched && alerts && (entered || was_unread);
         let signal = if unread && entered {
-            Some(Signal::Notify(notice(pane, &report)))
+            Some(card(pane, &report))
         } else if was_unread && !unread {
             Some(Signal::Close(pane))
         } else {
@@ -165,6 +134,21 @@ impl AttentionTracker {
         self.agents.insert(pane, Agent { report, unread });
         Change {
             shown: before != self.shown(pane),
+            signal,
+        }
+    }
+
+    // An agent that reports its state already said what it wants, so its notification only adds words.
+    fn notified(&self, pane: i64, message: String) -> Change {
+        let signal = match self.agents.get(&pane) {
+            None => Some(completed(pane, NoticeVariant::Positive, message)),
+            Some(agent) if agent.unread && agent.report.state == AgentState::Done => {
+                Some(Signal::Words { pane, message })
+            }
+            Some(_) => None,
+        };
+        Change {
+            shown: false,
             signal,
         }
     }
@@ -253,38 +237,50 @@ fn name(report: &Report) -> &str {
     }
 }
 
-fn notice(pane: i64, report: &Report) -> Notice {
-    let word = match report.state {
-        AgentState::Blocked => "Waiting",
-        AgentState::Error => "Failed",
-        _ => "Done",
+fn completed(pane: i64, variant: NoticeVariant, message: String) -> Signal {
+    Signal::Card {
+        pane,
+        cause: NoticeCardCause::Completed,
+        variant,
+        message,
+    }
+}
+
+fn card(pane: i64, report: &Report) -> Signal {
+    let cause = if report.state == AgentState::Done {
+        NoticeCardCause::TurnEnd
+    } else {
+        NoticeCardCause::Ask
     };
-    let body = [&report.message, &report.title]
-        .into_iter()
-        .find(|text| !text.is_empty())
-        .cloned()
-        .unwrap_or_default();
-    Notice {
-        pane: Some(pane),
-        summary: format!("{}: {word}", name(report)),
-        body,
+    let own = cause == NoticeCardCause::Ask && !report.message.is_empty();
+    Signal::Card {
+        pane,
+        cause,
+        variant: NoticeVariant::Info,
+        message: if own {
+            report.message.clone()
+        } else {
+            notice_agent_message(report.wants())
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zenterm_ghostty::{Event, Kind, State};
 
     fn report(state: AgentState) -> Update {
         Update::Report(Report {
             state,
+            kind: None,
             app: "claude".into(),
             message: "Run the tests?".into(),
             title: String::new(),
         })
     }
     fn notified(change: &Change) -> bool {
-        matches!(change.signal, Some(Signal::Notify(_)))
+        matches!(change.signal, Some(Signal::Card { .. }))
     }
     fn closed(change: &Change) -> bool {
         matches!(change.signal, Some(Signal::Close(_)))
@@ -304,34 +300,105 @@ mod tests {
             );
             assert!(!tracker.unread(7));
             let change = tracker.ingest(7, report(state), false);
-            let Some(Signal::Notify(notice)) = &change.signal else {
-                panic!("{state:?} did not notify")
-            };
-            assert_eq!(notice.pane, Some(7));
-            assert_eq!(notice.body, "Run the tests?");
+            assert!(notified(&change));
             assert!(change.shown && tracker.unread(7));
             assert_eq!(tracker.shown(7), state);
             assert!(!notified(&tracker.ingest(7, report(state), false)));
         }
     }
 
+    fn said(update: Update) -> (NoticeCardCause, String) {
+        let change = AttentionTracker::default().ingest(1, update, false);
+        let Some(Signal::Card { cause, message, .. }) = change.signal else {
+            panic!("no card")
+        };
+        (cause, message)
+    }
+
     #[test]
-    fn notice_names_the_app_and_the_state() {
-        let mut tracker = AttentionTracker::default();
-        let Some(Signal::Notify(blocked)) =
-            tracker.ingest(1, report(AgentState::Blocked), false).signal
-        else {
-            panic!()
+    fn a_card_says_the_agents_own_ask_else_what_it_waits_for_and_never_a_finished_turns_words() {
+        use NoticeCardCause::{Ask, TurnEnd};
+        let server = |state, kind, message| {
+            Update::Report(Report::server(state, kind, "", message, "").unwrap())
         };
-        assert_eq!(blocked.summary, "claude: Waiting");
-        let bare = Update::server("done", "", "", "Build").unwrap();
-        let Some(Signal::Notify(done)) = tracker.ingest(2, bare, false).signal else {
-            panic!()
-        };
+        for (update, words) in [
+            (report(AgentState::Blocked), (Ask, "Run the tests?")),
+            (report(AgentState::Error), (Ask, "Run the tests?")),
+            (report(AgentState::Done), (TurnEnd, "Finished its turn.")),
+            (
+                server("blocked", "", ""),
+                (Ask, "Waiting for your approval."),
+            ),
+            (
+                server("blocked", "question", ""),
+                (Ask, "Waiting for your answer."),
+            ),
+            (
+                server("blocked", "auth", ""),
+                (Ask, "Waiting for you to sign in."),
+            ),
+            (server("error", "", ""), (Ask, "Stopped with an error.")),
+        ] {
+            assert_eq!(said(update), (words.0, words.1.to_string()));
+        }
+    }
+
+    #[test]
+    fn a_notification_is_news_from_a_program_and_only_words_from_an_agent() {
+        let sent = || Update::Notified("Tests passed".into());
         assert_eq!(
-            (done.summary.as_str(), done.body.as_str()),
-            ("Agent: Done", "Build")
+            said(sent()),
+            (NoticeCardCause::Completed, "Tests passed".to_string())
         );
+        let mut tracker = AttentionTracker::default();
+        tracker.ingest(1, report(AgentState::Working), false);
+        assert_eq!(tracker.ingest(1, sent(), false), Change::default());
+        tracker.ingest(1, report(AgentState::Done), false);
+        let words = Signal::Words {
+            pane: 1,
+            message: "Tests passed".into(),
+        };
+        assert_eq!(tracker.ingest(1, sent(), false).signal, Some(words));
+        tracker.see(1);
+        assert_eq!(tracker.ingest(1, sent(), false), Change::default());
+    }
+
+    #[test]
+    fn only_a_long_commands_end_is_news_and_an_agents_crash_asks() {
+        let ended = |code, seconds| {
+            Update::surface(&Event::CommandFinished {
+                exit_code: Some(code),
+                ran: std::time::Duration::from_secs(seconds),
+            })
+            .unwrap()
+        };
+        let mut tracker = AttentionTracker::default();
+        assert_eq!(tracker.ingest(1, ended(1, 9), false), Change::default());
+        assert_eq!(
+            said(ended(0, 12)),
+            (NoticeCardCause::Completed, "Finished in 12s.".to_string())
+        );
+        tracker.ingest(1, report(AgentState::Working), false);
+        let crash = tracker.ingest(1, ended(1, 2), false);
+        assert_eq!(
+            crash.signal,
+            Some(Signal::Card {
+                pane: 1,
+                cause: NoticeCardCause::Ask,
+                variant: NoticeVariant::Info,
+                message: "Exited 1 after 2s.".into(),
+            })
+        );
+        assert_eq!(tracker.shown(1), AgentState::Error);
+        assert_eq!(tracker.report(1).unwrap().app, "claude");
+    }
+
+    #[test]
+    fn a_caption_names_the_agent_and_its_words() {
+        let mut tracker = AttentionTracker::default();
+        tracker.ingest(1, report(AgentState::Blocked), false);
+        let bare = Report::server("done", "", "", "", "Build").unwrap();
+        tracker.ingest(2, Update::Report(bare), false);
         assert_eq!(tracker.caption(1).unwrap(), "claude: Run the tests?");
         assert_eq!(tracker.caption(2).unwrap(), "Agent: Build");
         assert_eq!(tracker.caption(3), None);
@@ -445,7 +512,7 @@ mod tests {
     fn surface_and_server_reports_share_one_vocabulary() {
         let event = |state| Event::ProgramStatus {
             state,
-            kind: None,
+            kind: Some(Kind::Question),
             app: "codex".into(),
             message: "m".into(),
             title: "t".into(),
@@ -459,12 +526,12 @@ mod tests {
         ] {
             assert_eq!(
                 Update::surface(&event(state)),
-                Update::server(word, "codex", "m", "t")
+                Report::server(word, "question", "codex", "m", "t").map(Update::Report)
             );
         }
         assert_eq!(Update::surface(&event(State::Clear)), Some(Update::Clear));
         assert_eq!(Update::surface(&Event::Focus(true)), None);
-        assert_eq!(Update::server("paused", "", "", ""), None);
+        assert_eq!(Report::server("paused", "", "", "", ""), None);
     }
 
     #[test]
@@ -486,6 +553,7 @@ mod tests {
         assert!(notified(&tracker.adopt(3, report(AgentState::Done), false)));
         let again = Update::Report(Report {
             state: AgentState::Done,
+            kind: None,
             app: "claude".into(),
             message: "Finished again".into(),
             title: String::new(),

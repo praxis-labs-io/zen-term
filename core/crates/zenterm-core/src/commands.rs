@@ -29,7 +29,6 @@ pub enum LinuxPlan {
     Release,
     KeepAwake,
     PagesAndReports,
-    Notices,
     Worktrees,
     FindField,
     Later,
@@ -471,8 +470,8 @@ impl CommandId {
             Self::PasteSelection => LinuxParity::Shipped,
             Self::JumpToPreviousPrompt => LinuxParity::Shipped,
             Self::JumpToNextPrompt => LinuxParity::Shipped,
-            Self::DismissToast => LinuxParity::Pending(LinuxPlan::Notices),
-            Self::DismissAllToasts => LinuxParity::Pending(LinuxPlan::Notices),
+            Self::DismissToast => LinuxParity::Shipped,
+            Self::DismissAllToasts => LinuxParity::Shipped,
             Self::PrevWorkspace => LinuxParity::Shipped,
             Self::NextWorkspace => LinuxParity::Shipped,
             Self::PrevMachine => LinuxParity::Shipped,
@@ -789,7 +788,7 @@ mod tests {
                 "{state} commands only go down. apps/linux/docs/pending-commands.md says what a new one needs. When one ships, lower the limit here and the count there."
             );
         };
-        holds("pending", 40, |parity| {
+        holds("pending", 38, |parity| {
             matches!(parity, LinuxParity::Pending(_))
         });
         holds("undecided", 0, |parity| {

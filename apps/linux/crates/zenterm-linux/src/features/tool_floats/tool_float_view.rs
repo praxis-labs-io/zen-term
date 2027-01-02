@@ -6,7 +6,6 @@ use crate::chrome::{
     brand::{self, Brand},
     chip,
     css::IconButtonSize,
-    notify::Notice,
     terminals::Foreground,
     window::{Window, icon_button, set_current},
 };
@@ -16,6 +15,7 @@ use std::rc::Rc;
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
+    notices::{NoticeVariant, notice_terminal_failed},
     panes::PaneSize,
     tokens::{IconBadgeSize, Spacing},
     tool_float::FloatPersistence,
@@ -303,11 +303,10 @@ impl Window {
         match settled {
             Settled::Stale => (),
             Settled::Opened(opened) => self.opened(*opened),
-            Settled::Refused(refusal) => self.notifier.notify(&Notice {
-                pane: None,
-                summary: refusal.title,
-                body: refusal.message,
-            }),
+            Settled::Refused(notice) if notice.variant == NoticeVariant::Warning => {
+                self.notices.tell_until_dismissed(notice);
+            }
+            Settled::Refused(notice) => self.notices.tell(notice),
         }
     }
 
@@ -351,11 +350,8 @@ impl Window {
 
     /// Drops tool float `pane`, whose terminal did not start, in the Mac's words.
     pub fn tool_failed(self: &Rc<Self>, pane: i64) {
-        self.notifier.notify(&Notice {
-            pane: None,
-            summary: "Terminal Didn't Start".into(),
-            body: "This tool float failed to launch. Open it again to retry.".into(),
-        });
+        self.notices
+            .tell(notice_terminal_failed(Some("This tool float".into())));
         self.tool_ended(pane, None)
     }
 
@@ -389,11 +385,7 @@ impl Window {
                     tool_floats::says_missing(answer.as_ref()),
                     refusal,
                 ) {
-                    ui.notifier.notify(&Notice {
-                        pane: None,
-                        summary: refusal.title,
-                        body: refusal.message,
-                    })
+                    ui.notices.tell_until_dismissed(refusal);
                 }
             }),
         );
