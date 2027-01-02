@@ -1,7 +1,8 @@
 // What zen-server last reported about each terminal, whether or not a pane shows it, as the Mac's `TerminalServer` keeps.
 
 use super::state::Shell;
-use crate::features::agents::attention::{AttentionTracker, Report, Update};
+use crate::features::agents::attention::AttentionTracker;
+use crate::features::agents::reports::{Report, Update};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -92,10 +93,7 @@ fn report(status: &Value) -> Option<Option<Report>> {
     let Some(state) = status["state"].as_str() else {
         return Some(None);
     };
-    match Update::server(state, text("app"), text("msg"), text("title"))? {
-        Update::Report(report) => Some(Some(report)),
-        Update::Clear => Some(None),
-    }
+    Report::server(state, text("kind"), text("app"), text("msg"), text("title")).map(Some)
 }
 
 /// One change read off zen-server's event stream.

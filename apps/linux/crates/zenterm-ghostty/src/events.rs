@@ -7,6 +7,7 @@ use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -26,6 +27,16 @@ pub enum Event {
         app: String,
         message: String,
         title: String,
+    },
+    /// The program sent a desktop notification.
+    Notification {
+        title: String,
+        body: String,
+    },
+    /// A command in the shell ended. `exit_code` is none when the shell did not say.
+    CommandFinished {
+        exit_code: Option<i64>,
+        ran: Duration,
     },
 }
 
@@ -183,6 +194,24 @@ extern "C" fn zt_status(
         };
         send(surface, status);
     }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn zt_notification(surface: &Surface, title: *const c_char, body: *const c_char) {
+    let notification = Event::Notification {
+        title: unsafe { string(title) },
+        body: unsafe { string(body) },
+    };
+    send(surface, notification);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn zt_command_finished(surface: &Surface, exit_code: i16, nanoseconds: u64) {
+    let finished = Event::CommandFinished {
+        exit_code: (exit_code >= 0).then_some(exit_code.into()),
+        ran: Duration::from_nanos(nanoseconds),
+    };
+    send(surface, finished);
 }
 
 #[test]

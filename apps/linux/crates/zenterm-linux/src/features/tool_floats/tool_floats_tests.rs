@@ -208,12 +208,12 @@ fn a_git_float_outside_a_repository_refuses_in_the_macs_words() {
     let refused = floats.settle(probe.generation, Repo::Outside, Some(true), 1, &mut mint);
     assert_eq!(
         refused,
-        Settled::Refused(Refusal {
+        Settled::Refused(Notice {
+            variant: NoticeVariant::Info,
             title: "Lazygit".into(),
             message:
                 "This needs a Git repository. Run `git init` here, or open a folder that has one."
                     .into(),
-            offline: None,
         })
     );
     assert!(floats.all().is_empty());
@@ -249,10 +249,10 @@ fn a_missing_program_is_named_by_its_file_before_any_repository_refusal() {
     let refused = floats.settle(probe.generation, Repo::Outside, Some(false), 1, &mut mint);
     assert_eq!(
         refused,
-        Settled::Refused(Refusal {
+        Settled::MissingProgram(Notice {
+            variant: NoticeVariant::Warning,
             title: "lazygit Isn't on air".into(),
             message: "Install it on air to use it in this workspace.".into(),
-            offline: None,
         })
     );
 }
@@ -401,10 +401,10 @@ fn a_float_here_that_exits_not_found_looks_its_program_up_and_names_it_only_when
     );
     assert_eq!(
         missing_refusal("npm run dev", "desk"),
-        Some(Refusal {
+        Some(Notice {
+            variant: NoticeVariant::Warning,
             title: "npm Isn't on desk".into(),
             message: "Install it on desk to use it in this workspace.".into(),
-            offline: None,
         })
     );
     let remote = Live {

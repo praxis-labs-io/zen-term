@@ -401,7 +401,8 @@ mod tests {
     use crate::features::machines::machine_appearance::MachineAppearances;
     use crate::features::palette::palette::chord_label;
     use crate::features::{
-        agents::attention::{AttentionTracker, Report, Update},
+        agents::attention::AttentionTracker,
+        agents::reports::{Report, Update},
         sidebar::workspace_order::Listed,
     };
     use zenterm_core::{
@@ -464,6 +465,7 @@ mod tests {
     fn report(state: AgentState, app: &str, title: &str) -> Update {
         Update::Report(Report {
             state,
+            kind: None,
             app: app.into(),
             message: String::new(),
             title: title.into(),
