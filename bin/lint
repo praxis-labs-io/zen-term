@@ -48,6 +48,9 @@ whole_tree=false
 }
 cd "$ROOT"
 
+require_files() { python3 bin/lib/repo_files.py bin/lint "$@"; }
+if $whole_tree; then require_files "${targets[@]/%//*.swift}"; fi
+
 protected_test_rules='window_controller_in_tests|nswindow_in_unit_tests|web_view_in_unit_tests|ghostty_surface_in_unit_tests|test_server_in_unit_tests|wait_until_in_unit_tests|page_load_in_unit_tests|persistent_defaults_in_tests|for_testing_hook|for_testing_call_in_tests|view_layout_in_unit_tests|process_in_unit_tests|real_time_wait_in_tests|shown_window_in_tests'
 if grep -rHnE --include='*.swift' "swiftlint:disable(:[[:alnum:]_]+)?[[:blank:]]+([[:alnum:]_]+[[:blank:]]+)*(all|${protected_test_rules})([^[:alnum:]_]|$)" "${targets[@]}"; then
     echo "✗ SwiftLint test-boundary rules cannot be disabled inline." >&2
@@ -101,9 +104,10 @@ fi
 
 # AGENTS.md's copy rules, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
 lint_docs_copy() {
-    local failed=0 rule pattern
+    local failed=0 rule pattern prose=(docs planning README.md)
+    require_files "${prose[@]}" || return 1
     while IFS='|' read -r rule pattern; do
-        if grep -rnIiE "$pattern" docs planning README.md; then
+        if grep -rnIiE "$pattern" "${prose[@]}"; then
             echo "✗ $rule" >&2
             failed=1
         fi
@@ -130,5 +134,7 @@ if $whole_tree; then
     bin/check-integration-test-counts || status=1
     echo "▸ rule ownership"
     bin/check-rule-ownership || status=1
+    echo "▸ path lists"
+    bin/check-path-lists || status=1
 fi
 exit "$status"

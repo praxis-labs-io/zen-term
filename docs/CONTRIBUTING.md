@@ -59,8 +59,9 @@ Instruments; everything else is the terminal.
 `bin/check` runs the macOS gate. It needs Node.js 22 or newer on PATH for the script tests.
 The CI Lint job runs `bin/lint` and the script tests. A pull request needs the
 `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`, `Linux app`,
-`zenterm-core (Linux)`, `Bridge` and `iPhone app` checks. `Linux app` is skipped when a change touches no
-Linux input, and a skipped check counts as passed. `Bridge` runs the bridge's tests and
+`zenterm-core (Linux)`, `Bridge` and `iPhone app` checks. `Linux app` runs when a
+change touches `apps/linux`, `core`, its build inputs or a file of `apps/macos` or `cli` it compiles in or tests
+against, and is skipped otherwise. `bin/ci-changes` lists the paths. A skipped check counts as passed. `Bridge` runs the bridge's tests and
 `iPhone app` builds the app when a change touches `bridge/`, `apps/ios` or a file of the
 Mac app's they read. `Bridge` also runs for `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and
 `bin/tests/phone-bridge.mjs`. Both are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
@@ -91,7 +92,7 @@ musl targets and links it into each `zen`.
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, script tests, then build, `bin/check-warnings`, test and `bin/check-test-times` |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over the `Sources` and `Tests` of `apps/macos` and `cli`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `apps/macos/Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`. It also greps `docs/`, `planning/` and `README.md` for the copy rules |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over the `Sources` and `Tests` of `apps/macos` and `cli`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `apps/macos/Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`, and `bin/check-path-lists`, which fails when a path that CI's filter, the pre-commit hook or `.swiftlint.yml` names matches no file, or when the Linux app's code names a file outside `apps/linux` and `core` that the filter's `linux_app` list does not. It also greps `docs/`, `planning/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |

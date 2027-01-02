@@ -22,39 +22,39 @@ stamp_path() {
 }
 
 digest() {
-    for f in "$@"; do printf '%s\n' "$f"; cat "$f"; done | shasum -a 256 | cut -d' ' -f1
+    for f in "$@"; do printf '%s\n' "$f"; cat "$f" || exit 1; done | shasum -a 256 | cut -d' ' -f1
 }
 
 # The same inputs as CI's cache keys. GhosttyKit's patch from zen-server counts by the pin, as a worktree may not have that submodule checked out.
 fingerprint() {
     case "$1" in
         ghosttykit)
-            shopt -s nullglob
-            local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
-            shopt -u nullglob
+            local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch) input_digest
+            input_digest="$(digest "${inputs[@]}")" || return 1
             printf 'ghostty %s\nzen-server %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" \
-                "$(git rev-parse HEAD:vendor/zen-server)" "$(digest "${inputs[@]}")"
+                "$(git rev-parse HEAD:vendor/zen-server)" "$input_digest"
             ;;
         zenterm-core)
             local inputs=(bin/build-zenterm-core bin/lib/zenterm-core.sh mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)
-            local src swift_digest
+            local sources src input_digest swift_digest
+            sources="$(find core/crates -type f \( -name '*.rs' -o -name '*.toml' \) | LC_ALL=C sort)" || return 1
             while IFS= read -r src; do
                 inputs+=("$src")
-            done < <(find core/crates -type f \( -name '*.rs' -o -name '*.toml' \) | LC_ALL=C sort)
+            done <<<"$sources"
+            input_digest="$(digest "${inputs[@]}")" || return 1
             swift_digest="$(digest "$CORE_SWIFT")" || return 1
-            printf 'inputs %s\nswift %s\n' "$(digest "${inputs[@]}")" "$swift_digest"
+            printf 'inputs %s\nswift %s\n' "$input_digest" "$swift_digest"
             ;;
         zenterm-server)
-            shopt -s nullglob
             local inputs=(bin/build-zenterm-server bin/build-ghosttykit mise.toml bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
-            shopt -u nullglob
-            local payload_files=() arch payload_digest
+            local payload_files=() arch input_digest payload_digest
+            input_digest="$(digest "${inputs[@]}")" || return 1
             for arch in "${LINUX_ARCHES[@]}"; do
                 payload_files+=("Server/linux/$arch/zenterm-server" "Server/linux/$arch/terminfo/xterm-ghostty.terminfo")
             done
             payload_digest="$(digest "${payload_files[@]}")" || return 1
             printf 'zen-server %s\nghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/zen-server)" \
-                "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
+                "$(git rev-parse HEAD:vendor/ghostty)" "$input_digest"
             printf 'linux %s\n' "$payload_digest"
             ;;
     esac
@@ -70,9 +70,13 @@ verify_one() {
             exit 1
         fi
     done
-    local stamp
+    local stamp expected
     stamp="$(stamp_path "$kind")"
-    if [[ ! -f "$stamp" ]] || [[ "$(cat "$stamp")" != "$(fingerprint "$kind")" ]]; then
+    expected="$(fingerprint "$kind")" || {
+        echo "✗ bin/build-stamp cannot read every input of $name. If one was renamed or moved, update bin/build-stamp." >&2
+        exit 1
+    }
+    if [[ ! -f "$stamp" ]] || [[ "$(cat "$stamp")" != "$expected" ]]; then
         echo "✗ $name does not match its build stamp" >&2
         echo "  rebuild it with $builder" >&2
         exit 1

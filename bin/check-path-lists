@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+# Fails when CI's filter, the pre-commit hook or .swiftlint.yml names a path that matches no file, and when the Linux
+# app's code names a file outside apps/linux and core that CI does not run it for. bin/lint runs it on a whole-tree run.
+import os
+import re
+import runpy
+import sys
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(ROOT, "bin", "lib"))
+from repo_files import matches, missing, repo_files  # noqa: E402
+from rule_ownership import is_test_file  # noqa: E402
+
+CI_FILTER, HOOK, SWIFTLINT = "bin/ci-changes", ".githooks/pre-commit", ".swiftlint.yml"
+LINUX_CODE = ("apps/linux", "core")
+CODE_SUFFIXES = (".rs", ".toml", ".c", ".h")
+PATH_LITERAL = re.compile(r'"([^"\s]*/[^"\s]*)"')
+NAME_CHOICE = re.compile(r"\((?:\?:)?([\w/|]+)\)")
+
+
+def read(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def each_choice(regex):
+    """Yields regex once per name in its (A|B) groups, so one dead name is not hidden by a live one."""
+    group = NAME_CHOICE.search(regex)
+    if not group:
+        yield regex
+        return
+    for name in group.group(1).split("|"):
+        yield from each_choice(regex[: group.start()] + name + regex[group.end() :])
+
+
+def hook_paths():
+    return re.findall(r"'([^'\n]+/[^'\n]*\*[^'\n]*)'", read(HOOK))
+
+
+def swiftlint_paths():
+    included = re.findall(r'^\s*included:\s*"?(.+?)"?\s*$', read(SWIFTLINT), re.MULTILINE)
+    return sorted({choice for found in included for choice in each_choice(found.replace("\\\\", "\\"))})
+
+
+def folders_above(path):
+    parts = path.split("/")[:-1]
+    return ["/".join(parts[:depth]) for depth in range(len(parts) + 1)]
+
+
+def named_outside(path, places):
+    """Yields each of places outside the Linux app's own code that a string in the code file at path names.
+
+    The string may start at the file's folder, its crate or the repo root, so it is looked up from every folder above.
+    """
+    for literal in PATH_LITERAL.findall(read(path)):
+        fixed, formatted, _ = literal.partition("{")
+        name = re.sub(r"^/?(\.\./)*", "", fixed.rpartition("/")[0] if formatted else fixed).rstrip("/")
+        for folder in folders_above(path) if name else []:
+            place = os.path.join(folder, name)
+            if place in places and not any(matches(place, own) for own in LINUX_CODE):
+                yield place
+
+
+def unfiltered_linux_reads(files, filtered):
+    places = set(files).union(*map(folders_above, files))
+    for path in files:
+        if not path.endswith(CODE_SUFFIXES) or not any(matches(path, own) for own in LINUX_CODE):
+            continue
+        if matches(path, "core") and is_test_file(path):
+            continue
+        for place in named_outside(path, places):
+            held = [file for file in files if matches(file, place)]
+            if not all(any(matches(file, pattern) for pattern in filtered) for file in held):
+                yield (
+                    "{} names {}, and linux_app in {} does not, so CI would skip the Linux app when it changes: add it there."
+                ).format(path, place, CI_FILTER)
+
+
+def main():
+    files = repo_files(ROOT)
+    ci = runpy.run_path(os.path.join(ROOT, CI_FILTER))
+    ci_paths = sorted({path for paths in ci["JOB_PATHS"].values() for path in paths} | set(ci["TESTED_DOCS"]))
+    problems = missing(files, CI_FILTER, ci_paths) + missing(files, HOOK, hook_paths())
+    problems += [
+        "{0} has a rule for {1}, which matches no file. If it was renamed or moved, update {0}.".format(SWIFTLINT, regex)
+        for regex in swiftlint_paths()
+        if not any(re.search(regex, path) for path in files)
+    ]
+    problems += [
+        "bin/check-path-lists found no path in {}: it is written in a way the check cannot read.".format(source)
+        for source, paths in ((HOOK, hook_paths()), (SWIFTLINT, swiftlint_paths()))
+        if not paths
+    ]
+    problems += unfiltered_linux_reads(files, ci["JOB_PATHS"]["linux_app"])
+    for problem in problems:
+        print("✗ " + problem, file=sys.stderr)
+    return 1 if problems else 0
+
+
+sys.exit(main())

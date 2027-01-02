@@ -127,7 +127,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   type that has dropped to the file's threshold: delete its line. It also runs
   `bin/check-integration-test-counts` against `bin/integration-test-counts.txt`, failing when
   a file under `apps/macos/Tests/IntegrationTests/` adds a test, drops below its listed count, or is
-  unlisted while declaring tests. `bin/check` and CI run
+  unlisted while declaring tests. It also runs `bin/check-path-lists`, failing when a path that
+  CI's filter, the pre-commit hook or `.swiftlint.yml` names matches no file, and when the Linux
+  app's code names a file outside `apps/linux` and `core` that the filter's `linux_app` list does
+  not. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
 - The Linux zen CI job uses `bin/linux-zen compile` to build static aarch64 and
@@ -364,8 +367,10 @@ to main.
 - **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`,
   `Linux app`, `zenterm-core (Linux)`, `Bridge` and `iPhone app`. Docs, `planning/`, skills, `apps/ios` and
   `bridge/` alone use Ubuntu skip steps for the macOS tests and skip `Linux zen` and
-  `zenterm-core (Linux)`. `Linux app` is skipped when a change touches no Linux input,
-  and a skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
+  `zenterm-core (Linux)`. `bin/ci-changes` is the filter: it lists the paths that run `Linux app`,
+  `Bridge` and `iPhone app`. `Linux app` runs for `apps/linux`, `core`, its build inputs and the files of
+  `apps/macos` and `cli` it compiles in or tests against, and is skipped otherwise.
+  A skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
   because `ReferenceConfigTests` reads those files. `Bridge` and `iPhone app` run when a
   change touches `bridge/`, `apps/ios` or a file of the Mac app's they read, `Bridge` also for
   `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and `bin/tests/phone-bridge.mjs`, and are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.

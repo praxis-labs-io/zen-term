@@ -25,8 +25,8 @@ env:
   SWIFT_TESTING_XCTEST_INTEROP_MODE: complete
 
 jobs:
-  # Classifies whether a PR touches anything outside docs, planning, skills, the iPhone app and its bridge.
-  # docs/config/* still runs macOS tests because ReferenceConfigTests reads it.
+  # Decides which jobs a PR's changed files need. bin/ci-changes holds the paths.
+  # A push, or a PR with no merge parent or no diff, leaves the other outputs out, and a job runs unless its output is false.
   changes:
     name: Detect Changes
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -50,48 +50,9 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
-            echo "No merge parent found; running macOS tests."
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD) || {
-            echo "Failed to diff PR merge commit; running macOS tests."
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-          if [[ -z "$files" ]]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if grep -Eq '^(apps/linux/|core/|vendor/ghostty$|patches/ghostty-.*\.patch$|bin/(build-linux-ghostty|lib/ghostty-patches\.sh)$|mise\.toml$|\.gitmodules$|\.github/workflows/ci\.yml$)' <<<"$files"; then
-            echo 'linux_app=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'linux_app=false' >> "$GITHUB_OUTPUT"
-          fi
-          # The bridge holds a copy of ZenTerm's program icons, and the app takes its icons from ZenTerm's.
-          if grep -Eq '^(bridge/|bin/(lib/|tests/)?phone-bridge(\.mjs)?$|apps/macos/Sources/ZenTerm/UI/ProcessIcon\.swift$|apps/macos/Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
-            echo 'bridge=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'bridge=false' >> "$GITHUB_OUTPUT"
-          fi
-          if grep -Eq '^(apps/ios/|bridge/|apps/macos/icon/zen-term-avatar-1024\.png$|apps/macos/Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
-            echo 'ios_app=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'ios_app=false' >> "$GITHUB_OUTPUT"
-          fi
-          code=false
-          while IFS= read -r file; do
-            case "$file" in
-              docs/config|docs/config/*) code=true; break ;;
-              docs/*|planning/*|.agents/*|README.md|ROADMAP.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
-              apps/macos/docs/*|apps/linux/docs/*|cli/docs/*|core/docs/*) ;;
-              apps/ios/*|bridge/*) ;;
-              *) code=true; break ;;
-            esac
-          done <<<"$files"
-          echo "PR requires macOS tests: $code"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          files=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD) || files=''
+          needed=$(bin/ci-changes <<<"$files")
+          tee -a "$GITHUB_OUTPUT" <<<"$needed"
 
   unit-tests:
     name: Unit Tests
@@ -551,7 +512,7 @@ jobs:
       - name: Script tests
         run: |
           node --version
-          node --test bin/tests/agent-eval.mjs bin/tests/build-stamp.mjs bin/tests/claude-context-hook.mjs bin/tests/install-linux-dev.mjs bin/tests/integration-test-times.mjs bin/tests/linux-zen.mjs bin/tests/phone-bridge.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs bin/tests/rule-ownership.mjs bin/tests/set-core-times.mjs
+          node --test bin/tests/agent-eval.mjs bin/tests/build-stamp.mjs bin/tests/claude-context-hook.mjs bin/tests/install-linux-dev.mjs bin/tests/integration-test-times.mjs bin/tests/linux-zen.mjs bin/tests/path-lists.mjs bin/tests/phone-bridge.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs bin/tests/rule-ownership.mjs bin/tests/set-core-times.mjs
 
   linux-app:
     name: Linux app
