@@ -30,8 +30,8 @@ enum AgentStateEngine {
     static func shown(
         _ status: TerminalProgramStatus, hasParent: @autoclosure () -> Bool
     ) -> TerminalProgramStatus.State {
-        guard status.state == .working,
-            isTurnOver(app: status.app ?? "", message: status.message ?? "", hasParent: hasParent())
+        guard status.state == .working, let message = status.message,
+            isTurnOver(app: status.app ?? "", message: message, hasParent: hasParent())
         else { return status.state }
         return .done
     }

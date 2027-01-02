@@ -30,8 +30,8 @@ struct MenuBarContents: Equatable {
         }
 
         // As the sidebar reads them: a failed agent waits like an asking one, and a turn no one saw end is Done.
-        init?(_ record: TerminalStatusRecord, turnSeen: UInt64?) {
-            switch record.status?.state {
+        init?(_ record: TerminalStatusRecord, turnSeen: UInt64?, hasParent: Bool) {
+            switch record.status.map({ AgentStateEngine.shown($0, hasParent: hasParent) }) {
             case .blocked, .failed: self = .waiting
             case .working: self = .working
             case .done: self = .done
@@ -111,9 +111,7 @@ struct MenuBarContents: Equatable {
             } else {
                 return nil
             }
-            let hasParent = liveByAddress[report.address]?.labels[ServerLabel.parent] != nil
-            let isDone = AgentStateEngine.shown(report.status, hasParent: hasParent) == .done
-            let group = isDone ? .done : report.group
+            let group = report.group
             let detail =
                 offState.map { "\(place) · \($0.word)" }
                 ?? (group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place)
