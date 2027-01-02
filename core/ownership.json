@@ -157,9 +157,6 @@
         "apps/macos/Sources/ZenTerm/App/AgentStatusStep.swift": [
           "AgentStatusStep"
         ],
-        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
-          "CommandResultMessage"
-        ],
         "apps/macos/Sources/ZenTerm/Features/Agents/AgentAsk.swift": [
           "AgentAsk"
         ],
@@ -364,6 +361,42 @@
         ],
         "apps/macos/Sources/ZenTerm/Features/Panes/PaneRearrangement.swift": [
           "actionToken"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1700",
+      "rule": "The notices in a window: their order, which counts down or repeats, a tab's card, when the desktop hears, which commands are refused, and their words",
+      "core": "notices",
+      "state": "moved",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Toasts/ToastVariant.swift": [
+          "ToastVariant"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Toasts/ToastPile.swift": [
+          "setUnfolded"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Toasts/ToastPresenter.swift": [
+          "armAutoDismiss"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/AttentionCard.swift": [
+          "dismissal"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/AgentNotifier.swift": [
+          "shouldPushNotification"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
+          "CommandResultMessage"
+        ],
+        "apps/macos/Sources/ZenTerm/App/WindowAttentionCoordinator.swift": [
+          "askOutranksTurnEnd"
+        ],
+        "apps/macos/Sources/ZenTerm/Services/Keyboard/KeyAction+Behavior.swift": [
+          "OverFloat"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Panes/PaneRearrangement.swift": [
+          "verb"
         ]
       },
       "linux": {}
@@ -1080,10 +1113,6 @@
         ],
         "apps/macos/Sources/ZenTerm/Features/Agents/AgentStateEngine.swift": [
           "AgentStateEngine"
-        ],
-        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
-          "deliberateStopCodes",
-          "isCrash"
         ]
       },
       "linux": {},

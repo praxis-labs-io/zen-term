@@ -51,7 +51,7 @@ final class ReattachAgentFloatsTests {
         }
         controller.onCommandFinished = { [weak self] surface, result in
             guard let self, self.roster.agents[surface] != nil else { return }
-            self.roster.markExited(surface, message: CommandResultMessage.text(for: result))
+            self.roster.markExited(surface, message: result.end.message)
             self.attention.endAgent(surface)
             self.states.drop(surface)
             self.roster.drop(surface)

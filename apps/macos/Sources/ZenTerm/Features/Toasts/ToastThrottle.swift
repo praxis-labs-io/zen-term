@@ -1,13 +1,11 @@
 import Foundation
+import ZenTermCore
 
 struct ToastThrottle<Key: Equatable> {
-    // Held chords auto-repeat; without this a leaned-on chord stacks a card per keystroke.
-    static var interval: TimeInterval { 3 }
-
     private var last: (key: Key, at: Date)?
 
     mutating func allows(_ key: Key, at now: Date = Date()) -> Bool {
-        if let last, last.key == key, now.timeIntervalSince(last.at) < Self.interval { return false }
+        if let last, noticeRepeats(same: last.key == key, seconds: now.timeIntervalSince(last.at)) { return false }
         last = (key, now)
         return true
     }

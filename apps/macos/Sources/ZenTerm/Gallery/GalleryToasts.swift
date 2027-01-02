@@ -101,7 +101,11 @@ import ZenTermCore
                         KeepAwakeToasts.endFailed(machine: "air"),
                     ]
                 ),
-                ("Focus Mode", [TabController.zoomBlockedToast("split"), TabController.focusModeUnavailableToast]),
+                (
+                    "Focus Mode",
+                    [TabController.zoomBlockedToast(.splitBestFit), TabController.focusModeUnavailableToast].compactMap(
+                        \.self)
+                ),
                 ("Navigation", [TabController.noNeighborToast(.left, hint: nil)]),
                 (
                     "Layout",
@@ -212,8 +216,8 @@ import ZenTermCore
                         samples: results.map { result in
                             sticky(
                                 Attention.completedCardToast(
-                                    result.exitCode == 0 ? .positive : .warning, title: "zen-term", titleTail: nil,
-                                    message: CommandResultMessage.text(for: result)),
+                                    result.end.variant, title: "zen-term", titleTail: nil,
+                                    message: result.end.message),
                                 actions)
                         }),
                 ])

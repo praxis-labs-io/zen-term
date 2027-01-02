@@ -1,20 +1,28 @@
 import ZenTermCore
 
-// Why a tab's card shows. The config says for each whether it shows and whether it leaves on its own.
+// Why a tab's card shows.
 enum AttentionCard {
-    case waiting
-    case completed(ToastVariant)
+    case ask, turnEnd
+    case completed(NoticeVariant)
 
-    func dismissal(in config: GeneralConfig) -> ToastDismissal {
+    private var cause: NoticeCardCause {
         switch self {
-        case .waiting: config.attentionToast
-        case .completed: config.completionToast
+        case .ask: .ask
+        case .turnEnd: .turnEnd
+        case .completed: .completed
         }
+    }
+
+    // Nil when the tab keeps the ask it has.
+    func leaves(asking: Bool, cardUp: Bool) -> ToastDismissal? {
+        noticeCardDismissal(
+            cause: cause, attention: GeneralConfig.current.attentionToast,
+            completion: GeneralConfig.current.completionToast, asking: asking, cardUp: cardUp)
     }
 
     func toast(title: String, titleTail: String?, message: String) -> ToastContent {
         switch self {
-        case .waiting:
+        case .ask, .turnEnd:
             AttentionToasts.waitingCardToast(title: title, titleTail: titleTail, message: message)
         case .completed(let variant):
             AttentionToasts.completedCardToast(variant, title: title, titleTail: titleTail, message: message)

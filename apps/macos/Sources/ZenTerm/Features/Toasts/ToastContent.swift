@@ -1,5 +1,8 @@
+import PaneKit
+import ZenTermCore
+
 struct ToastContent: Equatable {
-    let variant: ToastVariant
+    let variant: NoticeVariant
     let title: String
     let titleTail: String?
     let message: String?
@@ -7,7 +10,7 @@ struct ToastContent: Equatable {
     let messageLabels: Set<String>
 
     init(
-        variant: ToastVariant, title: String, titleTail: String? = nil, message: String?,
+        variant: NoticeVariant, title: String, titleTail: String? = nil, message: String?,
         icon: String? = nil, messageLabels: Set<String> = []
     ) {
         self.variant = variant
@@ -16,5 +19,20 @@ struct ToastContent: Equatable {
         self.message = message
         self.icon = icon
         self.messageLabels = messageLabels
+    }
+
+    init(_ notice: Notice) {
+        self.init(variant: notice.variant, title: notice.title, message: notice.message)
+    }
+}
+
+extension PaneKit.Direction {
+    var shared: ZenTermCore.Direction {
+        switch self {
+        case .left: .left
+        case .right: .right
+        case .up: .up
+        case .down: .down
+        }
     }
 }

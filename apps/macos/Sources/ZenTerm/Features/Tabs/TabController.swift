@@ -8,9 +8,15 @@ import TerminalKit
 import WorktreeKit
 
 import struct ZenTermCore.AgentFacts
+import enum ZenTermCore.CommandId
 import struct ZenTermCore.GeneralConfig
 import enum ZenTermCore.KeyAction
 import struct ZenTermCore.Rgb
+import func ZenTermCore.noticeFocusModeBlocks
+import func ZenTermCore.noticeFocusModeUnavailable
+import func ZenTermCore.noticeNoPane
+import func ZenTermCore.noticeRearrangeRefused
+import func ZenTermCore.noticeTerminalFailed
 import func ZenTermCore.tabName
 
 nonisolated enum DrawerEdge: CaseIterable {
@@ -618,7 +624,7 @@ final class TabController: NSObject {
     }
     func split(_ axis: SplitAxis?) {
         if isZoomed {
-            toastZoomBlocked("split")
+            toastZoomBlocked(.splitBestFit)
             return
         }
         paneCanvas.split(axis)
@@ -640,7 +646,7 @@ final class TabController: NSObject {
 
     // A person's change, so the keyboard stays with the pane. A drawer outside the layout leaves only Equalize All.
     func rearrange(_ change: PaneRearrangement) {
-        if isZoomed { return toastZoomBlocked(change.verb) }
+        if isZoomed { return toastZoomBlocked(change.command) }
         if isDrawerFocused, change != .equalizeAll { return toastRearrangeRefused(.drawer, change) }
         switch paneCanvas.rearrange(change, focusing: !isDrawerFocused) {
         case nil: Log.info("panes rearranged (\(KeyAction.command(change.command).token()))", category: .panes)
@@ -656,7 +662,7 @@ final class TabController: NSObject {
         switch phase {
         case .began:
             guard let token else { return }
-            if isZoomed { return toastZoomBlocked("move a pane") }
+            if isZoomed { return toastZoomBlocked(.movePaneLeft) }
             paneDrag = PaneDrag(
                 over: content, dimming: { [weak self] in self?.frame(ofDragged: token, in: $0) },
                 answer: { [weak self] point, view in self?.dropAnswer(for: token, at: point, in: view) },
@@ -1055,7 +1061,7 @@ final class TabController: NSObject {
     }
 
     func openPage(_ address: String, toward side: Direction) {
-        if isZoomed { return toastZoomBlocked("open a page") }
+        if isZoomed { return toastZoomBlocked(.newPageRight) }
         guard let anchor = paneCanvas.focusedPaneToken,
             let token = paneCanvas.openPage(
                 .init(address: address), beside: anchor, toward: side, cwd: nil)
@@ -1551,7 +1557,7 @@ final class TabController: NSObject {
 
     private(set) var paneDrag: PaneDrag?
 
-    private var zoomBlockToasts = ToastThrottle<String>()
+    private var zoomBlockToasts = ToastThrottle<String?>()
 
     private var rearrangeToasts = ToastThrottle<PaneRearrangement>()
 
@@ -1559,17 +1565,17 @@ final class TabController: NSObject {
 
     private var noNeighborToasts = ToastThrottle<Direction>()
 
-    private static var focusModeChord: String {
-        LoadedConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph ?? "Focus Mode"
+    private static var focusModeChord: String? {
+        LoadedConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph
     }
 
-    private func toastZoomBlocked(_ verb: String) {
-        guard zoomBlockToasts.allows(verb) else { return }
-        onRequestToast?(Self.zoomBlockedToast(verb))
+    private func toastZoomBlocked(_ command: CommandId) {
+        guard let toast = Self.zoomBlockedToast(command), zoomBlockToasts.allows(toast.message) else { return }
+        onRequestToast?(toast)
     }
 
-    static func zoomBlockedToast(_ verb: String) -> ToastContent {
-        ToastContent(variant: .info, title: "Focus Mode", message: "Exit Focus Mode (\(focusModeChord)) to \(verb).")
+    static func zoomBlockedToast(_ command: CommandId) -> ToastContent? {
+        noticeFocusModeBlocks(command: command, chord: focusModeChord).map { ToastContent($0) }
     }
 
     private func toastRearrangeRefused(_ refusal: PaneRearrangeRefusal, _ change: PaneRearrangement) {
@@ -1578,12 +1584,10 @@ final class TabController: NSObject {
     }
 
     static func rearrangeRefusedToast(_ refusal: PaneRearrangeRefusal, _ change: PaneRearrangement) -> ToastContent {
-        let message =
-            refusal == .tooSmall
-            ? "The panes don't fit that way.\nEach needs \(Int(PaneFloor.width)) × \(Int(PaneFloor.height)) pt."
-            : "A drawer is not part of the layout.\nFocus a pane first."
-        return ToastContent(
-            variant: .info, title: CommandCatalog.title(for: .command(change.command)), message: message)
+        ToastContent(
+            noticeRearrangeRefused(
+                title: CommandCatalog.title(for: .command(change.command)),
+                refusal: refusal == .tooSmall ? .tooSmall : .drawer))
     }
 
     private func toastFocusModeUnavailable() {
@@ -1591,8 +1595,7 @@ final class TabController: NSObject {
         onRequestToast?(Self.focusModeUnavailableToast)
     }
 
-    static let focusModeUnavailableToast = ToastContent(
-        variant: .info, title: "Focus Mode", message: "Focus Mode needs a second pane or an open drawer.")
+    static let focusModeUnavailableToast = ToastContent(noticeFocusModeUnavailable())
 
     func toastNoNeighbor(_ direction: Direction) {
         guard noNeighborToasts.allows(direction) else { return }
@@ -1600,26 +1603,15 @@ final class TabController: NSObject {
     }
 
     static func noNeighborToast(_ direction: Direction, hint: String?) -> ToastContent {
-        let action: KeyAction
-        let word: String
-        switch direction {
-        case .left:
-            action = .command(.navLeft)
-            word = "left"
-        case .right:
-            action = .command(.navRight)
-            word = "right"
-        case .up:
-            action = .command(.navUp)
-            word = "up"
-        case .down:
-            action = .command(.navDown)
-            word = "down"
-        }
+        let action: KeyAction =
+            switch direction {
+            case .left: .command(.navLeft)
+            case .right: .command(.navRight)
+            case .up: .command(.navUp)
+            case .down: .command(.navDown)
+            }
         return ToastContent(
-            variant: .info,
-            title: CommandCatalog.title(for: action),
-            message: "No pane \(word) to focus\(hint.map { "\n\($0)" } ?? "")")
+            noticeNoPane(title: CommandCatalog.title(for: action), direction: direction.shared, hint: hint))
     }
 
     // Pane leaf ids are non-negative, so drawer sentinels cannot collide with them.
@@ -1631,7 +1623,7 @@ final class TabController: NSObject {
     func navigate(_ direction: Direction) {
         if isZoomed {
             if direction == .left, focusPastLeftEdge?() == true { return }
-            toastZoomBlocked("navigate")
+            toastZoomBlocked(.navLeft)
             return
         }
         var frames = paneCanvas.leafFrames(in: content)
@@ -1657,7 +1649,7 @@ final class TabController: NSObject {
 
     func cyclePane(_ delta: Int) {
         if isZoomed {
-            toastZoomBlocked("cycle")
+            toastZoomBlocked(.nextPane)
             return
         }
         var order = paneCanvas.orderedLeafIDs
@@ -1701,7 +1693,7 @@ final class TabController: NSObject {
 
     func resize(_ direction: Direction) {
         if isZoomed {
-            toastZoomBlocked("resize")
+            toastZoomBlocked(.resizeLeft)
             return
         }
         switch focusedPanel {
@@ -2236,9 +2228,7 @@ extension TabController: TerminalSurfaceDelegate {
     }
 
     static func surfaceFailedToast(descriptor: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Terminal Didn't Start",
-            message: "\(descriptor) failed to launch. Open it again to retry.")
+        ToastContent(noticeTerminalFailed(reopened: descriptor))
     }
 }
 
