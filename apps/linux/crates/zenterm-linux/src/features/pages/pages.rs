@@ -16,6 +16,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction as Action,
     layout::{self, Pane, Record, Terminal},
+    notices::{Notice, NoticeVariant},
     pages::{PageDeliveryRefusal, page_theme_variables},
     panes::{Direction, PaneFloor, SplitAxis},
 };
@@ -303,7 +304,7 @@ pub fn typing_folder(shell: &Shell) -> Option<String> {
     space.machine.is_none().then(|| folder.to_string())
 }
 
-/// Opens `address` where the New Page command `cmd` opens its page, or sends a notice when it can't open there. An
+/// Opens `address` where the New Page command `cmd` opens its page, or shows a notice when it can't open there. An
 /// empty one opens a blank page with its address field open.
 pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
     let side = match cmd {
@@ -313,11 +314,11 @@ pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
         C::NewPageDown => Some(Direction::Down),
         _ => None,
     };
-    let refuse = |body: &str| {
-        ui.notifier.notify(&crate::chrome::notify::Notice {
-            pane: None,
-            summary: "Can't Open a Page".to_string(),
-            body: body.to_string(),
+    let refuse = |message: &str| {
+        ui.notices.refuse(Notice {
+            variant: NoticeVariant::Warning,
+            title: "Can't Open a Page".to_string(),
+            message: message.to_string(),
         })
     };
     let refuse_side = || {

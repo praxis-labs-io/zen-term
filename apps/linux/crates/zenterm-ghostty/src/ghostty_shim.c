@@ -16,6 +16,8 @@ extern void zt_resize(void *, uint16_t, uint16_t, uint32_t, uint32_t);
 extern void zt_focus(void *, bool);
 extern void zt_title(void *, const char *);
 extern void zt_status(void *, int, int, const char *, const char *, const char *);
+extern void zt_notification(void *, const char *, const char *);
+extern void zt_command_finished(void *, int16_t, uint64_t);
 
 typedef struct {
     ghostty_app_t app;
@@ -70,6 +72,16 @@ static bool shim_action(ghostty_app_t app, ghostty_target_s target, ghostty_acti
             zt_status(g->userdata, s.state, s.kind, s.app, s.msg, s.title);
             return true;
         }
+        case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
+            zt_notification(
+                g->userdata, value.action.desktop_notification.title, value.action.desktop_notification.body
+            );
+            return true;
+        case GHOSTTY_ACTION_COMMAND_FINISHED:
+            zt_command_finished(
+                g->userdata, value.action.command_finished.exit_code, value.action.command_finished.duration
+            );
+            return true;
         default: return false;
     }
 }

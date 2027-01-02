@@ -192,12 +192,10 @@
       },
       "linux": {
         "apps/linux/crates/zenterm-linux/src/features/machines/offline_gate.rs": [
-          "OfflineAction",
-          "OfflineNotices"
+          "OfflineAction"
         ],
         "apps/linux/crates/zenterm-linux/src/features/sidebar/workspace_order.rs": [
-          "new_workspace_machine",
-          "not_connected"
+          "new_workspace_machine"
         ],
         "apps/linux/crates/zenterm-linux/src/sync.rs": [
           "Reach"
@@ -1367,11 +1365,14 @@
     }
   ],
   "platform": {
-    "apps/linux/crates/zenterm-linux/src/chrome/config_problems.rs": "sends config problems to desktop notifications",
+    "apps/linux/crates/zenterm-linux/src/chrome/config_problems.rs": "puts the core's config problems in one notice",
+    "apps/linux/crates/zenterm-linux/src/chrome/refusals.rs": "hands the window's focus, drawers and chords to the core's notice rules and returns the notice they give",
     "apps/linux/crates/zenterm-linux/src/features/panes/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
     "apps/linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
     "apps/linux/crates/zenterm-linux/src/features/mod.rs": "declares the feature folders",
     "apps/linux/crates/zenterm-linux/src/features/agents/mod.rs": "declares the agents modules",
+    "apps/linux/crates/zenterm-linux/src/features/agents/attention_cards.rs": "shows the card and the desktop notification the core's notice rules ask for, and their places and chords in this window",
+    "apps/linux/crates/zenterm-linux/src/features/agents/reports.rs": "turns zenterm-ghostty's events and the server's words into attention updates",
     "apps/linux/crates/zenterm-linux/src/features/machines/mod.rs": "declares the machines modules",
     "apps/linux/crates/zenterm-linux/src/features/nav_drag/mod.rs": "declares the nav_drag modules",
     "apps/linux/crates/zenterm-linux/src/features/pages/mod.rs": "declares the pages modules",

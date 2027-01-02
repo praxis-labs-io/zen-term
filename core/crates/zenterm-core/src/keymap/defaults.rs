@@ -145,6 +145,8 @@ const LINUX: &[(&str, C)] = &[
     ("ctrl+shift+j", C::WriteScreenFile),
     ("alt+shift+j", C::WriteScreenFileCopy),
     ("alt+shift+o", C::WriteScreenFileOpen),
+    ("ctrl+shift+.", C::DismissToast),
+    ("alt+shift+.", C::DismissAllToasts),
 ];
 
 /// The default shortcuts of one app.
@@ -315,6 +317,8 @@ mod tests {
             ("ctrl+shift+j", "write_screen_file"),
             ("alt+shift+j", "write_screen_file_copy"),
             ("alt+shift+o", "write_screen_file_open"),
+            ("ctrl+shift+.", "dismiss_toast"),
+            ("alt+shift+.", "dismiss_all_toasts"),
         ]
         .into_iter()
         .map(|(spec, token)| {

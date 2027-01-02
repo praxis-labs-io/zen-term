@@ -6,7 +6,8 @@ use super::{
     terminals::{Fact, Foreground},
 };
 use crate::features::{
-    agents::attention::{AgentState, Update},
+    agents::attention::AgentState,
+    agents::reports::Report,
     nav_drag::dnd::{BarDrop, Payload, Target},
     palette::palette::{self, Kind, Target as Run},
     panes::split_view,
@@ -20,6 +21,7 @@ use std::{
 };
 use zenterm_core::{
     commands::CommandId as C,
+    config::ToastDismissal,
     keymap::KeyAction,
     layout::Terminal,
     panes::{Direction, PaneFloor, PaneSlot},
@@ -28,11 +30,10 @@ use zenterm_core::{
 use zenterm_ghostty::GhosttyWidget;
 
 fn reported(state: &str, app: &str, message: &str, title: &str) -> Fact {
-    let report = match Update::server(state, app, message, title) {
-        Some(Update::Report(report)) => Some(report),
-        _ => None,
-    };
-    Fact::Status("smoke".into(), report)
+    Fact::Status(
+        "smoke".into(),
+        Report::server(state, "", app, message, title),
+    )
 }
 
 fn active(ui: &Window) -> GhosttyWidget {
@@ -42,14 +43,23 @@ fn active(ui: &Window) -> GhosttyWidget {
         .expect("a terminal in focus")
         .clone()
 }
+// GTK holds no drawing of a window between a change and its next frame.
 fn capture(window: &gtk4::ApplicationWindow, path: &str) -> Result<(), String> {
-    let snap = gtk4::Snapshot::new();
-    gtk4::WidgetPaintable::new(Some(window)).snapshot(
-        &snap,
-        window.width().into(),
-        window.height().into(),
-    );
-    let node = snap.to_node().ok_or("empty window")?;
+    let drawn = || {
+        let snap = gtk4::Snapshot::new();
+        gtk4::WidgetPaintable::new(Some(window)).snapshot(
+            &snap,
+            window.width().into(),
+            window.height().into(),
+        );
+        snap.to_node()
+    };
+    let frame = |_| {
+        glib::MainContext::default().iteration(true);
+        drawn()
+    };
+    let node = drawn().or_else(|| (0..100).find_map(frame));
+    let node = node.ok_or("empty window")?;
     window
         .renderer()
         .ok_or("no renderer")?
@@ -111,6 +121,19 @@ fn display_name_field(ui: &Rc<Window>) -> Result<gtk4::Entry, String> {
     )?;
     Ok(entry)
 }
+/// Whether a notice in the window says `words`.
+fn says(widget: &impl IsA<gtk4::Widget>, words: &str) -> bool {
+    let mut child = widget.as_ref().first_child();
+    while let Some(widget) = child {
+        let label = widget.downcast_ref::<gtk4::Label>();
+        let here = widget.has_css_class("message") && label.is_some_and(|l| l.text() == words);
+        if here || says(&widget, words) {
+            return true;
+        }
+        child = widget.next_sibling()
+    }
+    false
+}
 fn expect(what: &str, holds: bool) -> Result<(), String> {
     if holds {
         Ok(())
@@ -151,7 +174,10 @@ pub fn start(
             }
             let run = |cmd| ui.run(KeyAction::Command(cmd));
             match stage {
-                0 => run(C::SplitVertical),
+                0 => {
+                    ui.shell.borrow_mut().config.attention_toast = ToastDismissal::Sticky;
+                    run(C::SplitVertical)
+                }
                 1 => {
                     let leaves = ui.shell.borrow().page().tree.leaf_ids();
                     if widget == first || leaves.len() != 2 {
@@ -193,10 +219,8 @@ pub fn start(
                         return Ok(false);
                     }
                     drop(attention);
-                    expect(
-                        "unfocused done notice",
-                        *recorder.0.borrow() == [Sent::Notice(left)],
-                    )?;
+                    let quiet = || recorder.0.borrow().is_empty();
+                    expect("no notice of a turn in view", quiet())?;
                     expect("done dot", pane_role(&ui, left) == Some("done"))?;
                     expect("working dot", pane_role(&ui, right) == Some("working"))?;
                     expect(
@@ -213,8 +237,10 @@ pub fn start(
                         return Ok(false);
                     }
                     drop(attention);
-                    let sent = [Sent::Notice(left), Sent::Notice(left)];
-                    expect("focused done suppression", *recorder.0.borrow() == sent)?;
+                    expect(
+                        "no notice of an ask in view",
+                        recorder.0.borrow().is_empty(),
+                    )?;
                     expect("blocked dot", pane_role(&ui, left) == Some("blocked"))?;
                     expect("idle dot", pane_role(&ui, right).is_none())?;
                     expect(
@@ -237,8 +263,9 @@ pub fn start(
                     page.terminals.get_mut(&remote).unwrap().terminal = Some("smoke".into());
                     drop(shell);
                     ui.server_facts(vec![reported("blocked", "agent", "Approve?", "")]);
-                    let last = recorder.0.borrow().last().cloned();
-                    expect("background tab notice", last == Some(Sent::Notice(remote)))?
+                    expect("background tab card", says(&window, "Approve?"))?;
+                    let desktop = recorder.0.borrow().contains(&Sent::Notice(remote));
+                    expect("no desktop notice in the active window", !desktop)?
                 }
                 7 => {
                     expect(
@@ -305,14 +332,10 @@ pub fn start(
                     )?;
                     let sent = recorder.0.borrow();
                     expect("clear on tab switch", sent.contains(&Sent::Close(remote)))?;
-                    let open = |pane| {
-                        let last = sent
-                            .iter()
-                            .rev()
-                            .find(|s| matches!(s, Sent::Notice(p) | Sent::Close(p) if *p == pane));
-                        matches!(last, Some(Sent::Notice(_)))
-                    };
-                    expect("no notice left open", !open(left) && !open(remote))?;
+                    if says(&window, "Approve?") {
+                        blocker = ": the card of the tab in front is still up";
+                        return Ok(false);
+                    }
                     drop((sent, shell));
                     ui.toggle(Slot::Bottom)
                 }
@@ -708,9 +731,8 @@ pub fn start(
                     page.zoom = true;
                     drop(shell);
                     ui.dock(float);
-                    let told = recorder.0.borrow().last().cloned();
                     let refusal = crate::features::panes::floats::DockRefusal::FocusMode.message();
-                    expect("dock refusal notice", told == Some(Sent::Told(refusal)))?;
+                    expect("dock refusal notice", says(&window, &refusal))?;
                     let mut shell = ui.shell.borrow_mut();
                     let page = shell.page_mut();
                     page.zoom = false;
@@ -764,15 +786,9 @@ pub fn start(
                     ui.server_facts(event(2, "foreground", back));
                     expect("a kept agent's exit closes its float", !floated(&ui))?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_button=active,rest rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice kept_agent_float=clear,exit palette=commands,workspaces,agents,waiting saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices=card suppressed=in-view cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_button=active,rest rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice kept_agent_float=clear,exit palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
-                        first.presented_dmabuf(),
-                        recorder
-                            .0
-                            .borrow()
-                            .iter()
-                            .filter(|s| matches!(s, Sent::Notice(_)))
-                            .count()
+                        first.presented_dmabuf()
                     );
                     return Ok(true);
                 }
