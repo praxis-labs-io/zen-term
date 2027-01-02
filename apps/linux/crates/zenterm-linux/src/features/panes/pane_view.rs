@@ -22,7 +22,7 @@ use zenterm_core::{
     naming::PaneHeaderText,
     tokens::{IconBadgeSize, Spacing},
 };
-use zenterm_ghostty::{Event, GhosttyWidget};
+use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 
 /// What a probe hands back, or `None` when it could not run.
 pub type ProbeDone = Box<dyn FnOnce(Option<Ran>)>;
@@ -44,9 +44,9 @@ pub trait PaneHost {
     fn closing(&self, _shell: &Shell, _hold: gtk4::gio::ApplicationHoldGuard) {}
     /// Gives pane `id`, which shows nowhere yet, the size in logical pixels it will show at.
     fn attach_unshown(&self, _id: i64, _width: i32, _height: i32) {}
-    /// Gives every terminal, shown or not, the font size in points that `resize` answers for the one it has, and
-    /// returns it. None for a host with no terminals of its own.
-    fn resize_font(&self, _resize: &dyn Fn(f64) -> f64) -> Option<f64> {
+    /// Gives every terminal, shown or not, and each one mounted later the config `next` answers for the one they
+    /// have, and returns its font size in points. None for a host with no terminals of its own.
+    fn restyle(&self, _next: &dyn Fn(&SurfaceConfig) -> SurfaceConfig) -> Option<f64> {
         None
     }
     /// Docks float pane `id` through its terminal's server, which answers later. False for a host with no server,

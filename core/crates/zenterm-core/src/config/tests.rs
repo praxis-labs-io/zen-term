@@ -451,3 +451,9 @@ fn a_shell_is_read_without_the_rest_of_the_file() {
     );
     assert_eq!(shell("shell-args = -l\nshell-args =\n"), (None, Vec::new()));
 }
+
+#[test]
+fn a_zoomed_font_size_holds_until_the_configs_size_changes() {
+    assert_eq!(font_size_after_reload(15.0, 13.0, 13.0), 15.0);
+    assert_eq!(font_size_after_reload(15.0, 13.0, 18.0), 18.0);
+}
