@@ -21,8 +21,7 @@ Three rules learned the hard way:
 
 ## 1. Build what you are going to probe
 
-After a ghostty pin move, rebase `patches/ghostty-*.patch` and run
-`bin/build-ghosttykit` before building the app.
+After a ghostty pin move, run `bin/build-ghosttykit` before building the app.
 
 ```sh
 swift build -c release

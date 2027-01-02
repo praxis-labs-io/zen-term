@@ -5,7 +5,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 
-// OSC 7501 is how an agent tells zen it is working or blocked, through ZenTerm's libghostty patch.
+// OSC 7501 is how an agent tells zen it is working or blocked, through a change ZenTerm makes to Ghostty.
 @MainActor
 @Suite(.serialized, .leakChecked)
 final class GhosttyProgramStatusTests: SurfaceHostSuite {

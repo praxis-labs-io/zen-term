@@ -1,6 +1,6 @@
 [submodule "vendor/ghostty"]
 	path = vendor/ghostty
-	url = https://github.com/ghostty-org/ghostty.git
+	url = https://github.com/praxis-labs-io/zen-ghostty.git
 	ignore = dirty
 [submodule "vendor/zen-server"]
 	path = vendor/zen-server

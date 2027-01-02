@@ -10,9 +10,8 @@
 # Prereqs it can't install for you:
 #   • Xcode (full) selected: xcode-select -p → /Applications/Xcode.app/...
 #   • Metal toolchain: xcodebuild -downloadComponent MetalToolchain
-# The ghostty source is the pinned vendor/ghostty submodule (v1.4.0); Zig 0.17.0 is
-# fetched on demand. The submodule is auto-initialized below if not yet checked out, and
-# vendor/zen-server is checked out at its pin for the ghostty patch it owns.
+# The ghostty source is the pinned vendor/ghostty submodule (v1.4.0 with ZenTerm's changes); Zig 0.17.0
+# is fetched on demand. The submodule is auto-initialized below if not yet checked out.
 set -euo pipefail
 
 ZIG_VERSION="0.17.0"       # ghostty v1.4.0's minimum_zig_version (major.minor must match)
@@ -35,17 +34,24 @@ if [ ! -x "$ZIG" ]; then
 fi
 
 # 2. ghostty source, from the pinned vendor/ghostty submodule. Auto-init on a fresh
-#    checkout so the script works end to end without a manual submodule step.
+#    checkout so the script works end to end without a manual submodule step. The sync is for a clone
+#    that still holds the submodule's old address, whose repo does not have the pin.
 if [ ! -f "$GHOSTTY/build.zig" ]; then
   echo "▸ initializing ghostty submodule"
+  git -C "$ROOT" submodule --quiet sync vendor/ghostty
   git -C "$ROOT" submodule update --init vendor/ghostty
 fi
 
-# 3. Apply the carried ghostty patches and zen-server's for the build and reverse them after; one that no longer
-#    applies stops it. zen-server's own build applies its patch to the server's ghostty.
-git -C "$ROOT" submodule update --init vendor/zen-server
-source "$ROOT/bin/lib/ghostty-patches.sh"
-apply_ghostty_patches "$GHOSTTY" "$ROOT/vendor/zen-server/crates/ghostty-vt/kitty-upload.patch"
+# 3. Refuse a checkout that is not the pin, since the stamp below names the pin. Moving it here would
+#    replace a ghostty branch someone is trying.
+PIN="$(git -C "$ROOT" rev-parse HEAD:vendor/ghostty)"
+CHECKED_OUT="$(git -C "$GHOSTTY" rev-parse HEAD)"
+if [ "$CHECKED_OUT" != "$PIN" ]; then
+  echo "✗ vendor/ghostty is at $CHECKED_OUT, but this commit pins $PIN" >&2
+  echo "  take the pin: git submodule sync vendor/ghostty && git submodule update --init vendor/ghostty" >&2
+  echo "  or build the one checked out: git commit vendor/ghostty" >&2
+  exit 1
+fi
 
 # 4. Build the native (arm64-only) xcframework. app-runtime=none selects libghostty;
 #    emit-macos-app=false skips the full app (which would need xcodebuild + signing).
@@ -57,9 +63,10 @@ apply_ghostty_patches "$GHOSTTY" "$ROOT/vendor/zen-server/crates/ghostty-vt/kitt
 #    behavior tradeoff (not zero): it also disables ghostty's macOS locale canonicalization,
 #    so a non-English macOS user's child shell gets a non-canonical LANGUAGE (LANG is
 #    unaffected). We ship no translations, so app-side copy is unchanged. See
-#    docs/third-party-notices.md.
+#    apps/macos/docs/third-party-notices.md.
 echo "▸ building GhosttyKit.xcframework (this takes a few minutes)"
 ( cd "$GHOSTTY" && "$ZIG" build \
+    -Dversion-string=1.4.0 \
     -Dapp-runtime=none \
     -Demit-macos-app=false \
     -Dxcframework-target=native \
