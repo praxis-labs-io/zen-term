@@ -1,14 +1,16 @@
 use super::{
     Window,
-    attention::{AgentState, Update},
     brand::Brand,
-    dnd::{BarDrop, Payload, Target},
     notify::{Recorder, Sent},
-    palette::{self, Kind, Target as Run},
-    sidebar::Key,
-    split_view,
     state::{Machine, Shell, Slot},
     terminals::{Fact, Foreground},
+};
+use crate::features::{
+    agents::attention::{AgentState, Update},
+    nav_drag::dnd::{BarDrop, Payload, Target},
+    palette::palette::{self, Kind, Target as Run},
+    panes::split_view,
+    sidebar::sidebar::Key,
 };
 use gtk4::{gdk, glib, prelude::*};
 use std::{
@@ -437,7 +439,8 @@ pub fn start(
                 }
                 21 => {
                     capture(&window, &path.replace(".png", "-display-name.png"))?;
-                    let saved = crate::machine_appearance::file(&ui.paths.state);
+                    let saved =
+                        crate::features::machines::machine_appearance::file(&ui.paths.state);
                     for (typed, shown) in [(None, "Peer Box"), (Some(""), "peer")] {
                         let entry = match typed {
                             Some(text) => {
@@ -706,7 +709,7 @@ pub fn start(
                     drop(shell);
                     ui.dock(float);
                     let told = recorder.0.borrow().last().cloned();
-                    let refusal = super::floats::DockRefusal::FocusMode.message();
+                    let refusal = crate::features::panes::floats::DockRefusal::FocusMode.message();
                     expect("dock refusal notice", told == Some(Sent::Told(refusal)))?;
                     let mut shell = ui.shell.borrow_mut();
                     let page = shell.page_mut();

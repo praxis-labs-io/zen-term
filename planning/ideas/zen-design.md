@@ -1,6 +1,10 @@
 # Designs
 
-**A concept spike, not a scheduled epic.**
+**A note from 2026-12-24, and not scheduled.** Only the template below exists. The design pane, the compiling in the server and the separate skills were never built.
+
+**Why it stopped:** not recorded.
+
+**What would restart it:** not recorded either. The pane is a new Mac feature, and those wait until Linux has 10 or fewer commands pending.
 
 An agentic design canvas inside ZenTerm for designing atoms, molecules, organisms, and page prototypes with React and Motion, driven by any model from the terminal.
 

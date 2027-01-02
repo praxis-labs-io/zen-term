@@ -2,13 +2,13 @@ mod chrome;
 mod control;
 #[cfg(test)]
 mod design_lint;
+mod features;
 mod gtk_renderer;
 #[cfg(test)]
 mod icon_outline;
 mod instance_lock;
 mod live;
 mod live_host;
-mod machine_appearance;
 mod media_plugins;
 mod server_documents;
 mod smoke;

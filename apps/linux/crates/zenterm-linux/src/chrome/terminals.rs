@@ -1,7 +1,7 @@
 // What zen-server last reported about each terminal, whether or not a pane shows it, as the Mac's `TerminalServer` keeps.
 
-use super::attention::{AttentionTracker, Report, Update};
 use super::state::Shell;
+use crate::features::agents::attention::{AttentionTracker, Report, Update};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;

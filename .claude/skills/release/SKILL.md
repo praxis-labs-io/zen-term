@@ -60,7 +60,7 @@ Fix what the range made wrong before writing the notes.
 
 ## 3. Curate the notes
 
-Write `docs/release-notes/vX.Y.Z.md`. **Follow the Copy rules in `AGENTS.md`**:
+Write `docs/release-notes/vX.Y.Z.md`. **Follow `core/docs/copy.md`**:
 curated, not a git log, written for the person
 downloading rather than the person who wrote the patch.
 
@@ -91,7 +91,7 @@ place. Put the block right under the opening line:
 - The icons are `[server]`, `[globe]`, `[terminal]` and `[key-round]`. A line without one
   gets `terminal`.
 - Plain text. Markdown and HTML show as typed.
-- Name the change, not the section. The Copy rules in AGENTS.md govern these lines too.
+- Name the change, not the section. `core/docs/copy.md` governs these lines too.
 - In a security release, put the security fix first.
 - Never name GitHub or a button in a highlight. The link opens the website.
 

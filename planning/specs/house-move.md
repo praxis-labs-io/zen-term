@@ -84,12 +84,12 @@ Each of these needs its own fix in the same pull request:
 
 ## Step 4: Matching names
 
-The Mac already sorts its code by feature: `Agents`, `Machines`, `Palette`, `Panes`, `Sidebar`, `Tabs`, `ToolFloats`, `Workspaces`. Linux keeps about 60 files in one `chrome/` folder, with the feature in the file name.
+Both apps sort their code by feature. The Mac has `Agents`, `Machines`, `Palette`, `Panes`, `Sidebar`, `Tabs`, `ToolFloats`, `Workspaces` and others in `Features/`. Linux has the same names for the features it has in `src/features/`, and `pages` too. What no one feature owns stays in `src/chrome/`.
 
 - **The Mac's feature names win.** Linux files move into matching folders: `panes`, `sidebar`, `palette`, `tool_floats`, `machines`, `pages`.
 - **Casing follows the language.** `ToolFloats` in Swift, `tool_floats` in Rust.
 - **Only features match.** GTK and AppKit code does not pair up file for file, and forcing it would add empty files.
-- **Files both apps use move to `core/`.** The Linux app reads its page styles, page scripts and icons from the Mac app's folder, so after the move one app would depend on the other. Swift bundles files only inside its own targets, so the Mac may take them through `ZenTermCore`.
+- **Files both apps use go in `core/`,** so neither app depends on the other. The page styles, page scripts and icons are in `core/assets/`, and the Mac target copies that folder into its bundle.
 - **It is separate from the move** because Rust imports change with the folders. The move stays a pure move.
 - **The iPhone app's code says ZenTerm, as the phone does.** Its folders, targets, Apple ID and the bridge's state folder take the name in a pull request of their own, before anyone else has the app. iOS treats a new Apple ID as a new app.
 
@@ -198,7 +198,7 @@ No check can tell whether a doc is worth reading. Review still owns that.
 
 ## Step 7: Placement checks
 
-- **The phone joins the ownership check.** Today it covers Mac and Linux files only. The bridge's copied rules get rows in `core/ownership.json`, and those files can't grow. The iPhone app is covered too. It once decided for itself when a message had arrived, and that caused a double message.
+- **The phone is in the ownership check.** Each rule the bridge or the iPhone app copies has a row in `core/ownership.json`, and the file that holds it can't grow. An iPhone file that draws nothing needs an entry there, with its reason. The app once decided for itself when a message had arrived, and that caused a double message.
 - **Linux parity needs a plan.** The code accepts a pending command with no reason. Pending will have to name its plan or say it is undecided, or the core won't compile. The count can only go down, so a new Mac command ships with its Linux half or trades places with one that is pending. "Never" gets a limit too, or marking a command that way would get around the rule.
 - **Features that aren't commands** can't be caught this way. The shipping steps and the pull request template ask for them.
 

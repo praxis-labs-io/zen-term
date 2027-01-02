@@ -12,6 +12,7 @@ const repo = fileURLToPath(new URL('../..', import.meta.url));
 const check = join(repo, 'bin/lib/rule_ownership.py');
 const hook = join(repo, '.claude/hooks/refuse-rule-copy.py');
 const linux = 'apps/linux/crates/zenterm-linux/src';
+const ios = 'apps/ios/ZenTerm';
 
 const view = `use gtk4::prelude::*;
 
@@ -31,6 +32,22 @@ mod tests {
 }
 `;
 
+const bridgeRules = `/** One color laid on another. */
+export function mixed(over, under) {
+  return over + under;
+}
+
+const SENDER = /from="([^"]*)"/;
+`;
+
+const phoneColors = `import SwiftUI
+
+struct Theme {
+    static let zenInk = Theme()
+    var ink: Color { .white }
+}
+`;
+
 const ownership = {
   rows: [
     { ticket: 'ZEN-1', rule: 'Naming', core: 'naming', state: 'moved', mac: {}, linux: {} },
@@ -41,6 +58,16 @@ const ownership = {
       state: 'pending',
       mac: { 'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift': ['WorkspaceOrder'] },
       linux: { [`${linux}/order.rs`]: ['order'] },
+    },
+    {
+      ticket: null,
+      rule: 'Chrome colors',
+      core: 'naming',
+      state: 'pending',
+      mac: {},
+      linux: {},
+      bridge: { 'bridge/theme.mjs': ['mixed'] },
+      ios: { [`${ios}/Theme.swift`]: ['zenInk'] },
     },
   ],
   platform: { [`${linux}/socket.rs`]: 'binds the control socket' },
@@ -62,6 +89,8 @@ const tree = {
   [`${linux}/socket.rs`]: 'pub fn bind() {}\n',
   [`${linux}/palette.rs`]: `${view}\npub fn rank(rows: &mut [i32]) {\n    rows.sort();\n}\n`,
   [`${linux}/order_tests.rs`]: 'fn plain_rule_test() {}\n',
+  [`${ios}/Theme.swift`]: phoneColors,
+  'bridge/theme.mjs': bridgeRules,
 };
 
 function git(root, ...args) {
@@ -163,6 +192,46 @@ test('a frozen file may grow its tests and may shrink', () => {
 test('a file that mixes views and rules fails when it grows', () => {
   const root = edited(`${linux}/palette.rs`, (text) => `${text}\npub fn first(rows: &[i32]) -> Option<i32> {\n    rows.first().copied()\n}\n`);
   assertFails(root, /palette\.rs grew from .* mixes views and rules/);
+});
+
+test('a bridge file that copies a rule fails when its code grows, and its comments may grow', () => {
+  const grown = edited('bridge/theme.mjs', (text) => `${text}const WHITE = "#ffffff";\n`);
+  assertFails(grown, /bridge\/theme\.mjs grew from 4 lines of non-test code on its merge base to 5.*copies a rule of core module naming \(Chrome colors\)/);
+  assertPasses(edited('bridge/theme.mjs', (text) => `// The color\n// on top.\n${text}`));
+});
+
+test('an iPhone file that copies a rule fails when it grows', () => {
+  const root = edited(`${ios}/Theme.swift`, (text) => text.replace('    var ink', '    static let zenPaper = Theme()\n    var ink'));
+  assertFails(root, /Theme\.swift grew from 5 lines of non-test code on its merge base to 6.*copies a rule of core module naming.*a rule into bridge\//);
+});
+
+test('a new iPhone file that draws nothing fails unless it is listed, and a view, a shape or a transition passes', () => {
+  const root = fixture();
+  write(root, {
+    [`${ios}/Arrival.swift`]: 'import UIKit\n\n// A View asks this.\nfunc hasArrived(_ text: String) -> Bool { text == "View" }\n',
+    [`${ios}/Dot.swift`]: 'import SwiftUI\n\nstruct Dot: View {\n    var body: some View { Circle() }\n}\n',
+    [`${ios}/Tail.swift`]: 'import SwiftUI\n\nstruct Tail: Shape {\n    func path(in rect: CGRect) -> Path { Path(rect) }\n}\n',
+    [`${ios}/Arrives.swift`]: 'import SwiftUI\n\nextension AnyTransition {\n    static var arrives: AnyTransition { .opacity }\n}\n',
+  });
+  const { status, stderr } = runCheck(root);
+  assert.equal(status, 1);
+  assert.match(stderr, /^✗ apps\/ios\/ZenTerm\/Arrival\.swift holds no UI code .* a rule belongs in bridge\/[^\n]*\n$/);
+  setOwnership(root, (data) => {
+    data.platform[`${ios}/Arrival.swift`] = 'reads the clipboard';
+  });
+  assertPasses(root);
+});
+
+test('a row holds the bridge and the iPhone app to the names it lists, pending or moved', () => {
+  for (const [path, name] of [['bridge/theme.mjs', 'mixed'], [`${ios}/Theme.swift`, 'zenInk']]) {
+    const renamed = edited(path, (text) => text.replace(name, 'another'));
+    assertFails(renamed, new RegExp(`names ${name} in ${path}, which no longer declares it`));
+    const moved = fixture();
+    setOwnership(moved, (data) => {
+      data.rows[2].state = 'moved';
+    });
+    assertFails(moved, new RegExp(`but ${path} still declares ${name}`));
+  }
 });
 
 test("a moved row fails while the Mac's old type is still declared, and passes once only a caller stays", () => {
@@ -327,7 +396,7 @@ test('a listed path that no longer exists fails, so a rename updates the row', (
 });
 
 test('a renamed source folder fails even once every row names its new place', () => {
-  for (const [folder, renamed] of [[linux, `${linux}-renamed`], ['apps/macos/Sources', 'apps/macos/Code'], ['cli/Sources', 'cli/Code']]) {
+  for (const [folder, renamed] of [[linux, `${linux}-renamed`], ['apps/macos/Sources', 'apps/macos/Code'], ['cli/Sources', 'cli/Code'], [ios, `${ios}-renamed`], ['bridge', 'phone-bridge']]) {
     const root = fixture();
     renameSync(join(root, folder), join(root, renamed));
     const path = join(root, 'core/ownership.json');
@@ -395,6 +464,18 @@ test('the hook refuses growth in a frozen file and allows a test, a shrink and a
   assert.equal(elsewhere.status, 0, elsewhere.stderr);
 });
 
+test('the hook refuses growth in a bridge copy and a new iPhone rule file, and allows a new bridge file', () => {
+  const root = fixture();
+  const grown = runHook(root, 'Edit', { file_path: join(root, 'bridge/theme.mjs'), old_string: '  return over', new_string: '  over += 1;\n  return over' });
+  assert.equal(grown.status, 2);
+  assert.match(grown.stderr, /bridge\/theme\.mjs grew from 4 lines/);
+  const added = runHook(root, 'Write', { file_path: join(root, ios, 'Arrival.swift'), content: 'func hasArrived() -> Bool { true }\n' });
+  assert.equal(added.status, 2);
+  assert.match(added.stderr, /Arrival\.swift holds no UI code/);
+  const own = runHook(root, 'Write', { file_path: join(root, 'bridge/pictures.mjs'), content: bridgeRules });
+  assert.deepEqual(own, { status: 0, stderr: '' });
+});
+
 test('the hook refuses a new file a pending row lists when it holds non-test code', () => {
   const root = fixture();
   setOwnership(root, (data) => {
@@ -430,13 +511,20 @@ function preCommit(root) {
   return { status: result.status, stderr: result.stderr };
 }
 
-test('the pre-commit hook checks ownership when Linux, core or Swift files are staged', () => {
+test('the pre-commit hook checks ownership when app, bridge, core or Swift files are staged', () => {
   const root = withScripts(fixture());
   write(root, { [`${linux}/attention.rs`]: rules });
   git(root, 'add', `${linux}/attention.rs`);
   const staged = preCommit(root);
   assert.equal(staged.status, 1);
   assert.match(staged.stderr, /attention\.rs holds no UI code/);
+
+  for (const path of ['bridge/theme.mjs', `${ios}/Theme.swift`]) {
+    git(root, 'reset', '-q');
+    writeFileSync(join(root, path), `${tree[path]}let more = 1;\n`);
+    git(root, 'add', path);
+    assert.equal(preCommit(root).status, 1, path);
+  }
 
   git(root, 'reset', '-q');
   write(root, { 'docs/notes.md': 'notes\n' });
