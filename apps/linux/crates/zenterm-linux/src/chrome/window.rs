@@ -1124,6 +1124,7 @@ impl Window {
         if matches!(update, Update::Report(_)) {
             self.live_agents.borrow_mut().reported(pane)
         }
+        let update = self.named(|names| names.shown(&self.shell.borrow(), pane, update));
         let mut attention = self.attention.borrow_mut();
         let change = if kept {
             attention.adopt(pane, update, watched)

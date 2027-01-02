@@ -119,6 +119,15 @@ final class AgentStateEngineTests: XCTestCase {
         }
     }
 
+    func test_claudeThatLeftACommandRunning_isDone_unlessAnotherAgentStartedIt() {
+        let left = TerminalProgramStatus(state: .working, app: "claude-code", message: "1 shell still running")
+        let state = { (hasParent: Bool) in
+            AgentStateEngine.evaluate([], title: "", progress: "4;0", status: left, hasParent: hasParent).state
+        }
+        XCTAssertEqual(state(false), .idle)
+        XCTAssertEqual(state(true), .working)
+    }
+
     func test_aDeterminateReport_isAProgressBar_notAnAgentTurn() {
         let region = AgentRules.progressRegion(TerminalProgress(state: .running, fraction: 0.4))
         let outcome = AgentStateEngine.evaluate(AgentRules.rules(for: "claude"), title: "", progress: region)

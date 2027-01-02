@@ -1098,6 +1098,28 @@
       }
     },
     {
+      "ticket": "ZEN-1707",
+      "rule": "Whether an agent that reports working has answered the person and only waits for commands it left running",
+      "core": "agents",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": null,
+      "rule": "The bridge's copy of whether an agent that reports working has answered the person",
+      "core": "agents",
+      "state": "pending",
+      "mac": {},
+      "linux": {},
+      "bridge": {
+        "bridge/model.mjs": [
+          "COMMANDS_LEFT",
+          "isTurnOver"
+        ]
+      }
+    },
+    {
       "ticket": null,
       "rule": "The Agents list's order and nesting",
       "core": "agents",

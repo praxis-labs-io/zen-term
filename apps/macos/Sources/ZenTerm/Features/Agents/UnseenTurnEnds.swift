@@ -49,8 +49,8 @@ final class UnseenTurnEnds {
         syncLabels()
     }
 
-    func reported(_ id: SurfaceID, _ state: TerminalProgramStatus.State) {
-        let rests = AgentStateEngine.state(of: state) == .idle
+    func reported(_ id: SurfaceID, _ state: AgentSignalState) {
+        let rests = state == .idle
         hasOnlyRested[id] = rests && hasOnlyRested[id] != false
         restoreIfReported(id)
     }

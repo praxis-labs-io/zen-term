@@ -35,14 +35,15 @@ export class AlertRule {
       .map((row) => ({ address: row.address, title: safeName(row), state: WORDS[stateOf(row)], place: row.workspace ?? "", detail: detailOf(row) }));
   }
 
-  // The Mac calls a turn that ended in front of someone idle. The phone that had a say in it was not there.
+  // The Mac calls a turn that ended in front of someone idle. The phone that had a say in it was not there. It still waits for
+  // what the agent says once the commands it left have ended.
   #asToldToPhone(row) {
     const turn = this.#phoneTurns.get(row.address);
     if (!turn) return row;
     const isAtWork = AT_WORK.has(row.state);
     turn.hasBegun ||= isAtWork;
     if (isAtWork || !turn.hasBegun) return row;
-    this.#phoneTurns.delete(row.address);
+    if (!row.hasCommandsLeft) this.#phoneTurns.delete(row.address);
     return row.isTurnOver ? { ...row, state: "done" } : row;
   }
 

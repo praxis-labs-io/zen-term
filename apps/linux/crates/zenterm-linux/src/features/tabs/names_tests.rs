@@ -1,9 +1,8 @@
 use super::*;
 use crate::chrome::{
-    state::{Machine, Shell},
+    state::Machine,
     terminals::{Fact, Foreground as Front, Reported},
 };
-use crate::features::agents::attention::{AgentState, Report, Update};
 use serde_json::json;
 use zenterm_core::layout::{LayoutDocument, Workspace};
 
@@ -104,6 +103,27 @@ fn a_tab_reads_its_agents_task_while_the_agent_reports() {
     };
     attention.ingest(pane, Update::Report(report), false);
     assert_eq!(names_of(&shell, &reports, &attention).0, "Fix login");
+}
+
+#[test]
+fn an_agent_that_left_a_command_running_shows_done_unless_another_agent_started_it() {
+    let shell = peer_shell();
+    let pane = shell.pane_at("peer/t1").unwrap();
+    let attention = AttentionTracker::default();
+    let shown = |parent: Option<&str>| {
+        let mut reports = TerminalReports::default();
+        let mut fact = reported("", "/srv/web");
+        if let Fact::Snapshot { terminals, .. } = &mut fact {
+            terminals[0].1.parent = parent.map(str::to_string);
+        }
+        reports.apply(vec![fact]);
+        let left = Update::server("working", "claude-code", "1 shell still running", "");
+        Names::new(&reports, &attention).shown(&shell, pane, left.unwrap())
+    };
+    let done = Update::server("done", "claude-code", "1 shell still running", "");
+    let working = Update::server("working", "claude-code", "1 shell still running", "");
+    assert_eq!(shown(None), done.unwrap());
+    assert_eq!(shown(Some("t2")), working.unwrap());
 }
 
 #[test]

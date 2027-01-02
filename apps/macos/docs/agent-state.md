@@ -5,6 +5,7 @@ How ZenTerm knows an agent is working, blocked or done, and when it asks for the
 ## Where a state comes from
 
 - **The agent's own report wins.** A program sends one with OSC 7501. While a pane has one, every guess below is ignored.
+- **An agent with only background commands left is done to the person, and still working to everything else.** When a turn that started a command ends, Claude Code keeps reporting `working`, with a message such as `1 shell still running`. `is_turn_over` in the core reads that message. A later turn that starts none ends with `done`, whatever still runs. A helper stays Working, because its parent waits for it to stop, and Keep Awake still counts the agent.
 - **Without a report, the terminal title and progress decide.** The rules are typed data in the app (`AgentRules`), never config.
 - **No match means `idle`, never `blocked`.** A false alarm costs more than a quiet row.
 - **Progress never adds an agent.** Build tools report progress too. It only moves an agent already listed.

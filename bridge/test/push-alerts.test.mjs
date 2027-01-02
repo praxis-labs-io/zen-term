@@ -172,6 +172,23 @@ test("a phone's turn that stops for an answer sends both, and one that is stoppe
   assert.deepEqual(report(LAUNCH + 8, "t1", "done"), []);
 });
 
+test("an agent that answers with a command still running sends its end, and the turn that reads the command sends another", () => {
+  const left = { app: "claude-code", msg: "1 shell still running" };
+  const helper = agent("t3", "working", 1, { parent: "t1" });
+  const { report, label, followTurn } = launched([agent("t1", "working", 1), agent("t2", "working", 1), helper]);
+  assert.deepEqual(report(LAUNCH + 1, "t1", "working", left), []);
+  assert.deepEqual(label(LAUNCH + 2, "t1", UNSEEN), ["agent t1: Done"]);
+  assert.deepEqual(label(LAUNCH + 3, "t1", {}), []);
+  assert.deepEqual(report(LAUNCH + 4, "t1", "working"), []);
+  assert.deepEqual(report(LAUNCH + 5, "t1", "done"), []);
+  assert.deepEqual(label(LAUNCH + 6, "t1", UNSEEN), ["agent t1: Done"]);
+  followTurn("t2");
+  assert.deepEqual(report(LAUNCH + 7, "t2", "working", left), ["agent t2: Done"]);
+  assert.deepEqual(report(LAUNCH + 8, "t2", "working"), []);
+  assert.deepEqual(report(LAUNCH + 9, "t2", "done"), ["agent t2: Done"], "the phone asked for what the command found");
+  assert.deepEqual(report(LAUNCH + 10, "t3", "working", left), [], "a helper that waits has not stopped");
+});
+
 test("a turn that ended before launch sends nothing when its label comes after", () => {
   const { label } = launched([agent("t1", "done", LAUNCH - 1)]);
   assert.deepEqual(label(LAUNCH + 1, "t1", UNSEEN), []);

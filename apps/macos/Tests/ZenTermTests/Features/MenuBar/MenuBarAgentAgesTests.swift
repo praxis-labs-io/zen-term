@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -47,6 +48,35 @@ struct MenuBarAgentAgesTests {
 
         #expect(stayed.map(\.since) == [start])
         #expect(moved.map(\.since) == [start.addingTimeInterval(9)])
+    }
+
+    @Test func anAgentThatLeftACommandRunningIsDoneFromThen_unlessAnotherAgentStartedIt() {
+        var ages = MenuBarAgentAges()
+        let start = Date(timeIntervalSince1970: 10)
+        let live = [
+            LiveTerminal(address: "air/t1", cwd: "/tmp", labels: [:]),
+            LiveTerminal(address: "air/t2", cwd: "/tmp", labels: [ServerLabel.parent: "t1"]),
+        ]
+        let left = TerminalStatusRecord(
+            status: TerminalProgramStatus(state: .working, app: "claude-code", message: "1 shell still running"),
+            turn: 0)
+        let records = ["air/t1": left, "air/t2": left]
+        _ = ages.reports(
+            ["air/t1": record(.working), "air/t2": record(.working)], live: live, now: start, windowOpen: false)
+
+        let answered = ages.reports(records, live: live, now: start.addingTimeInterval(5), windowOpen: false)
+        let offline = ages.reports(records, now: start.addingTimeInterval(9), windowOpen: false)
+        var unlisted = MenuBarAgentAges()
+        let neverListed = unlisted.reports(records, now: start, windowOpen: false).map(\.group)
+
+        for reports in [answered, offline] {
+            let byAddress = Dictionary(uniqueKeysWithValues: reports.map { ($0.address, $0) })
+            #expect(byAddress["air/t1"]?.group == .done)
+            #expect(byAddress["air/t1"]?.since == start.addingTimeInterval(5))
+            #expect(byAddress["air/t2"]?.group == .working)
+            #expect(byAddress["air/t2"]?.since == start)
+        }
+        #expect(neverListed == [.working, .working], "what started it is not known")
     }
 
     private func record(_ state: TerminalProgramStatus.State, turn: UInt64 = 0) -> TerminalStatusRecord {

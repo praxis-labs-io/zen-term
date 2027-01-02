@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { home } from "../home.mjs";
-import { applyEvent, blockedStatus, fromSnapshot, listView, workspacesIn } from "../model.mjs";
+import { applyEvent, blockedStatus, fromSnapshot, isTurnOver, listView, workspacesIn } from "../model.mjs";
 
 const terminal = (address, more = {}) => ({
   address,
@@ -151,6 +152,29 @@ test("a blocked child record blocks only a terminal with no report of its own", 
   const records = { a: { state: "blocked", kind: "question" }, b: { state: "blocked", kind: "permission" } };
   assert.equal(blockedStatus({ records }).kind, "permission");
   assert.equal(blockedStatus({ status: { state: "working" }, records }), null);
+});
+
+test("a turn is over on every example the core's rule is tested with", async () => {
+  const examples = new URL("../../core/crates/zenterm-core/src/agents/turn_over_examples.json", import.meta.url);
+  const { measured, made_up: madeUp } = JSON.parse(await readFile(examples, "utf8"));
+  assert.ok(measured.length && madeUp.length);
+  for (const example of [...measured, ...madeUp]) {
+    const status = { state: "working", app: example.app, msg: example.message };
+    const parent = example.has_parent ? "t9" : undefined;
+    assert.equal(isTurnOver({ status, parent }), example.is_turn_over, JSON.stringify(example));
+  }
+  assert.equal(isTurnOver({ status: { state: "blocked", app: "claude-code", msg: "1 shell still running" } }), false);
+});
+
+test("an agent that left a command running is done from then, and one that an agent started still works", () => {
+  const status = { state: "working", app: "claude-code", msg: "1 shell still running" };
+  const labels = { "zen.turn-unseen": "true" };
+  const before = stateOf(agent("t1", "working", { status_ms: 5, labels }), agent("t2", "working", { status_ms: 5, parent: "t1" }));
+  const after = ["t1", "t2"].reduce(
+    (state, terminal, at) => applyEvent(state, { seq: 11 + at, type: "status", terminal, data: { status } }, 50), before);
+  assert.deepEqual(view(after).agents.map(({ state, stateSince }) => [state, stateSince]), [["done", 50], ["working", 5]]);
+  const read = stateOf(agent("t1", "working", { status, status_ms: 5, labels }));
+  assert.equal(view(read).agents[0].stateSince, null, "the server's time is when the turn began");
 });
 
 test("a workspace takes its given name, then its worktree's, then its folder's", () => {
