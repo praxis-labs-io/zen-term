@@ -5,6 +5,10 @@ mod page_reach;
 mod request;
 mod response;
 mod rules;
+mod target;
+mod target_ffi;
+#[cfg(test)]
+mod target_tests;
 mod wire;
 
 #[cfg(test)]
@@ -14,7 +18,7 @@ pub use page_place::{
     PageContainer, PagePlaceRefusal, PageReplacementFacts, page_open_args_refusal,
     page_open_refusal, page_replacement_refusal,
 };
-pub use page_reach::{PAGE_COMMANDS, page_reach_refusal};
+pub use page_reach::{PAGE_COMMANDS, PageOwner, PageReach, page_reach_refusal, relayed_refusal};
 pub use request::{
     ControlAddress, ControlArgs, ControlCaller, ControlCommand, ControlRequest,
     ControlRequestRejection, PageNavigation, PageViewport, PaneAddress, PaneArrangement,
@@ -33,6 +37,15 @@ pub use response::{
     WorktreeListResult, WorktreeResult, WorktreeSkipped,
 };
 pub use rules::{AgentKey, ControlEndpoint, DisplayName, PaneSendRules, SpokenList, ZenEnvelope};
+pub use target::{
+    TargetPane, TargetTab, TargetWorkspace, page_target, page_target_refusal, pane_target,
+    tab_target, unnamed_close_refusal, workspace_target,
+};
+pub use target_ffi::{
+    ControlTarget, TargetRefusal, control_page_reach_refusal, control_page_target,
+    control_page_target_refusal, control_pane_target, control_relayed_refusal, control_tab_target,
+    control_unnamed_close_refusal, control_workspace_target,
+};
 pub use wire::{ControlCoreError, ControlWire};
 
 /// Result of decoding one control request line across FFI.

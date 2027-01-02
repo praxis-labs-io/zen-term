@@ -424,7 +424,7 @@ struct PaneCommands: ParsableCommand {
                 local: { () throws(ZenFailure) in
                     try ServerPaneVerbs.showing(connection)
                 })
-            if let (app, page) = try verbs.page(pane), let token = page.token {
+            if let (app, page) = try verbs.page(pane, for: .paneClose), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
                 return
@@ -433,7 +433,7 @@ struct PaneCommands: ParsableCommand {
             guard let app = verbs.app else {
                 return try await server.call { connection in
                     let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
-                    let close = try ServerClose.pane(try layout.pane(pane), in: layout)
+                    let close = try ServerClose.pane(try layout.pane(pane, onlyCallers: true), in: layout)
                     try await close.run(on: connection, in: layout, force: force)
                 }
             }

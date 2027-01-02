@@ -1,4 +1,4 @@
-/// The errors a close answers when it would close a window or stop work without `force`, or names no target.
+/// The errors a close answers when it would close a window or stop work without `force`.
 public enum CloseRefusal {
     /// `Closing <name> would ...`, naming the windows it closes and the running `panes` and `floats` it stops.
     public static func error(
@@ -17,11 +17,6 @@ public enum CloseRefusal {
             .refused, "Closing \(name) would \(SpokenList.joined(consequences)).",
             details: ControlError.Details(
                 panes: panes, floats: floats, closesWindow: closesWindow || closesOtherWindows > 0))
-    }
-
-    /// The `bad_request` a close with no target answers outside a pane, where `kind` is `tab`, `workspace` or `pane`.
-    public static func unnamed(_ kind: String) -> ControlError {
-        ControlError(.badRequest, "Name the \(kind) to close: outside a pane, zen has no \(kind) of its own.")
     }
 
     /// `stop <names>` for the running `panes` and `floats`, or `stop what it is running` when none is named.

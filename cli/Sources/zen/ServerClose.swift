@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import LayoutKit
 import ServerKit
+import ZenTermCore
 
 // What closing a pane, tab or workspace ends while no app answers: its terminals and the helpers that close with them,
 // refused in the app's words when that would stop work or empty the window.
@@ -40,7 +41,7 @@ struct ServerClose {
     }
 
     static func tab(_ address: String?, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
-        try refuseUnnamed("tab", address, in: layout)
+        try refuseUnnamed(.tabClose, address, in: layout)
         let place = try layout.tab(address)
         return plan(
             "tab \(place.tab.key.uuidString)", closing: members(of: [place.tab], in: layout),
@@ -57,7 +58,7 @@ struct ServerClose {
     }
 
     static func workspace(_ address: String?, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
-        try refuseUnnamed("workspace", address, in: layout)
+        try refuseUnnamed(.workspaceClose, address, in: layout)
         let place = try layout.workspace(address)
         return plan(
             "workspace \(ServerLayout.title(of: place.workspace))",
@@ -65,9 +66,14 @@ struct ServerClose {
             keyed: (place.machine, .workspace(place.workspace.key)), in: layout)
     }
 
-    private static func refuseUnnamed(_ kind: String, _ address: String?, in layout: ServerLayout) throws(ZenFailure) {
-        guard address == nil, layout.callerTerminal == nil else { return }
-        throw ServerLayout.failure(CloseRefusal.unnamed(kind))
+    private static func refuseUnnamed(
+        _ cmd: ControlCommand, _ address: String?, in layout: ServerLayout
+    ) throws(ZenFailure) {
+        guard
+            let refusal = controlUnnamedCloseRefusal(
+                command: cmd.rawValue, namesTarget: address != nil, hasCaller: layout.callerTerminal != nil)
+        else { return }
+        throw ServerLayout.failure(ControlError(refusal))
     }
 
     // A helper that was its tab's only pane empties that tab, which closes with its drawers and floats, as in the app.

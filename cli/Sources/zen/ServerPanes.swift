@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import ServerKit
+import ZenTermCore
 
 // The terminals this machine's server holds, live and ended, as zen's pane verbs address and list them, with what
 // the app shows of each when it answers.
@@ -33,8 +34,9 @@ struct ServerPanes {
             terminals: terminals, live: live, shown: shown, awayParent: away, here: connection.machineName)
     }
 
-    // A pane that ended answers to its token or name while no live one has it, the newest when several did.
-    func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
+    // A pane that ended answers to its token or name while no live one has it, the newest when several did. With
+    // `onlyCallers`, a name finds only a pane the caller started.
+    func pane(_ address: ControlAddress.Pane?, onlyCallers: Bool = false) throws(ZenFailure) -> ServerTerminal {
         guard address != nil || live.caller != nil else {
             throw ServerLayout.failure(.badRequest, "Name a pane: outside a pane, zen has no pane of its own.")
         }
@@ -46,11 +48,18 @@ struct ServerPanes {
         }
         if case .name(let name) = address, let awayParent, awayParent.address == name { return awayParent }
         do {
-            return try live.pane(address)
+            return try live.pane(address, onlyCallers: onlyCallers, beside: shownPages)
         } catch {
-            guard let address, !isLive(address), let ended = newestEnded(address) else { throw error }
+            guard let address, !isLive(address), let ended = newestEnded(address, onlyCallers: onlyCallers)
+            else { throw error }
             return ended
         }
+    }
+
+    private var shownPages: [TargetPane] {
+        guard let shown else { return [] }
+        let caller = live.caller.flatMap { shown.pane(address: $0)?.token }
+        return Page.targets(Page.panes(in: shown), caller: caller).filter { $0.page != nil }
     }
 
     private func isLive(_ address: ControlAddress.Pane) -> Bool {
@@ -85,7 +94,7 @@ struct ServerPanes {
         terminals.first { $0.address == address } ?? awayParent.flatMap { $0.address == address ? $0 : nil }
     }
 
-    private func newestEnded(_ address: ControlAddress.Pane) -> ServerTerminal? {
+    private func newestEnded(_ address: ControlAddress.Pane, onlyCallers: Bool) -> ServerTerminal? {
         let ended = terminals.filter { !$0.isLive }
         let matching: [ServerTerminal]
         switch address {
@@ -94,7 +103,7 @@ struct ServerPanes {
         case .name(let name):
             let named = ended.filter { $0.labels[ServerLabel.name] == name || $0.address == name }
             let own = live.callerTerminal.map { caller in named.filter { live.isChild($0, of: caller) } } ?? []
-            matching = own.isEmpty ? named : own
+            matching = own.isEmpty ? named.filter { !onlyCallers || $0.address == name } : own
         }
         return matching.max { serial($0) < serial($1) }
     }

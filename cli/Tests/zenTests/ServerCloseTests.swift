@@ -566,4 +566,20 @@ final class ServerCloseTests: XCTestCase {
         }
     }
 
+    func test_aCloseFindsByNameOnlyTheCallersHelper_andByAddressAnyPane() throws {
+        let layout = layout(
+            [
+                try pane("t1", 31), try pane("t2", 32, labels: ["zen.name": "tests", "zen.parent": "t1"]),
+                try pane("t8", 38, labels: ["zen.name": "review", "zen.parent": "t6"]),
+            ], caller: "t1")
+
+        XCTAssertEqual(try layout.pane(.name("tests"), onlyCallers: true).address, "t2")
+        XCTAssertEqual(try layout.pane(.name("t8"), onlyCallers: true).address, "t8")
+        XCTAssertThrowsError(try layout.pane(.name("review"), onlyCallers: true)) { error in
+            XCTAssertEqual(
+                error as? ZenFailure,
+                .app("You started no pane named review. Pane t8 has that name. Name it by its address. (refused)"))
+        }
+    }
+
 }

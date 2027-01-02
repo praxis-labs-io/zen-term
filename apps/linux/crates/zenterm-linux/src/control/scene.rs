@@ -1,13 +1,16 @@
 use crate::chrome::state::{Page, Shell, Slot};
+use crate::chrome::terminals::parent_address;
 use crate::features::{machines::offline_gate::OfflineAction, tabs::names::Names};
 use serde_json::Value;
 use std::collections::HashMap;
 use zenterm_core::{
     control::{
         AgentKey, AgentNeed, AgentState, AgentStatus, BoundsSpace, ControlAddress, ControlCaller,
-        ControlError, ControlErrorCode as Code, Drawer, ListAgent, ListPane, ListProcess, ListTab,
-        ListWorkspace, PaneAddress, ViewResult, ViewServer, ViewTab, ViewWindow, ViewWorkspace,
-        WireBounds, WireSize,
+        ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
+        ListAgent, ListPane, ListProcess, ListTab, ListWorkspace, PAGE_COMMANDS, TargetPane,
+        TargetTab, TargetWorkspace, ViewResult, ViewServer, ViewTab, ViewWindow, ViewWorkspace,
+        WireBounds, WireSize, page_target, page_target_refusal, pane_target, tab_target,
+        workspace_target,
     },
     keymap::KeyAction,
     panes::PaneRect,
@@ -174,57 +177,45 @@ impl Scene<'_> {
         all
     }
 
-    pub fn find_pane(
-        &self,
-        address: &PaneAddress,
-        facts: &HashMap<String, Facts>,
-    ) -> Result<At, ControlError> {
-        let matches: Vec<At> = self
-            .panes()
-            .into_iter()
-            .filter(|&at| {
-                let (token, addr) = self.binding(self.page(at), at.pane);
-                match address {
-                    PaneAddress::Token(t) => token == Some(*t),
-                    PaneAddress::Name(name) => {
-                        super::pages::page_named(self.page(at), at.pane, name)
-                            || addr.as_deref() == Some(name.as_str())
-                            || addr
-                                .as_ref()
-                                .and_then(|a| facts.get(a))
-                                .and_then(|f| f.name.as_deref())
-                                == Some(name.as_str())
-                    }
-                }
-            })
-            .collect();
-        let shown = match address {
-            PaneAddress::Token(t) => t.to_string(),
-            PaneAddress::Name(n) => n.clone(),
-        };
-        match matches.as_slice() {
-            [one] => Ok(*one),
-            [] => Err(error(Code::NotFound, format!("No pane is {shown}."))),
-            _ => Err(error(
-                Code::Ambiguous,
-                format!("{shown} names more than one pane."),
-            )),
-        }
+    /// The open pane the app calls `token`.
+    pub fn pane_of(&self, token: i64) -> Option<At> {
+        let is = |at: &At| self.binding(self.page(*at), at.pane).0 == Some(token);
+        self.panes().into_iter().find(is)
+    }
+
+    /// The open pane that shows the terminal at `address`.
+    pub fn pane_at(&self, address: &str) -> Option<At> {
+        let shows = |at: &At| self.binding(self.page(*at), at.pane).1.as_deref() == Some(address);
+        self.panes().into_iter().find(shows)
     }
 
     /// The caller's pane, `None` without one, and `not_found` for a caller no pane shows.
-    pub fn caller(
-        &self,
-        caller: Option<&ControlCaller>,
-        facts: &HashMap<String, Facts>,
-    ) -> Result<Option<At>, ControlError> {
-        let Some(caller) = caller else {
+    pub fn caller(&self, caller: Option<&ControlCaller>) -> Result<Option<At>, ControlError> {
+        let Some(token) = caller.and_then(|caller| caller.pane) else {
             return Ok(None);
         };
-        match caller.pane {
-            Some(token) => self.find_pane(&PaneAddress::Token(token), facts).map(Some),
-            None => Ok(None),
-        }
+        let missing = || error(Code::NotFound, format!("There is no pane {token}."));
+        self.pane_of(token).ok_or_else(missing).map(Some)
+    }
+
+    /// Whether the pane at `caller` started the one at `at`.
+    pub fn started(&self, caller: At, at: At, facts: &HashMap<String, Facts>) -> bool {
+        let machine = |at: At| self.shell.spaces[at.space].machine.as_ref().map(|m| &m.id);
+        let held = &self.page(at).terminals[&at.pane];
+        let caller_token = match held.page {
+            Some(_) => self.binding(self.page(caller), caller.pane).0,
+            None if machine(caller) == machine(at) => self.lineage_token(caller, facts),
+            None => None,
+        };
+        caller_token.is_some() && caller_token == held.record.as_ref().and_then(|r| r.parent)
+    }
+
+    // The open pane a terminal's `zen.parent` label names, which `zen pane run --machine` writes after this server's id.
+    fn starter(&self, address: Option<&String>, fact: Option<&Facts>) -> Option<At> {
+        let label = fact?.labels.get("zen.parent")?;
+        let core = self.shell.core.as_ref();
+        let here = core.and_then(|core| label.strip_prefix(core)?.strip_prefix('/'));
+        self.pane_at(here.unwrap_or(&parent_address(address?, label)))
     }
 
     /// The focused pane of the active tab, where a command with no target and no caller acts.
@@ -246,92 +237,121 @@ impl Scene<'_> {
         }
     }
 
-    pub fn target(
+    fn listed(
         &self,
-        pane: Option<&PaneAddress>,
         caller: Option<&ControlCaller>,
         facts: &HashMap<String, Facts>,
-    ) -> Result<At, ControlError> {
-        match pane {
-            Some(address) => self.find_pane(address, facts),
-            None => Ok(self
-                .caller(caller, facts)?
-                .unwrap_or_else(|| self.current())),
+    ) -> Vec<TargetPane> {
+        let caller = self.caller(caller).ok().flatten();
+        let listed = |at: At| {
+            let held = &self.page(at).terminals[&at.pane];
+            let (token, address) = self.binding(self.page(at), at.pane);
+            let fact = address.as_ref().and_then(|address| facts.get(address));
+            let starter = self.starter(address.as_ref(), fact);
+            TargetPane {
+                token,
+                name: super::pages::listed_name(fact, held),
+                address,
+                started_by_caller: caller.is_some_and(|caller| {
+                    self.started(caller, at, facts) || starter == Some(caller)
+                }),
+                page: held.page.as_ref().map(|_| super::pages::owner(held)),
+            }
+        };
+        self.panes().into_iter().map(listed).collect()
+    }
+
+    /// The page a request names, `None` when it names none, and refused when its caller may not reach it.
+    pub fn named_page(
+        &self,
+        req: &ControlRequest,
+        facts: &HashMap<String, Facts>,
+    ) -> Result<Option<At>, ControlError> {
+        let Some(address) = &req.args.pane else {
+            return Ok(None);
+        };
+        let listed = self.listed(req.caller.as_ref(), facts);
+        if page_target(req.cmd, address, &listed, None).is_none() {
+            return Ok(None);
+        }
+        let caller = match PAGE_COMMANDS.contains(&req.cmd) {
+            true => self.caller(req.caller.as_ref())?,
+            false => None,
+        };
+        let reach = caller.and_then(|caller| super::pages::page_reach(self, caller));
+        match page_target_refusal(req.cmd, address, &listed, reach.as_ref(), None) {
+            Some(refusal) => Err(refusal),
+            None => Ok(page_target(req.cmd, address, &listed, reach.as_ref())
+                .map(|index| self.panes()[index])),
         }
     }
 
-    pub fn find_tab(&self, address: &str) -> Result<(usize, i64), ControlError> {
-        let found = ControlAddress::parse_tab(address)
-            .filter(|(w, _)| *w == WINDOW)
-            .and_then(|(_, tab)| {
-                self.shell
-                    .spaces
-                    .iter()
-                    .position(|s| s.pages.contains_key(&tab))
-                    .map(|space| (space, tab))
+    /// The pane a request names, its caller's without one, and the focused pane without either.
+    pub fn target(
+        &self,
+        req: &ControlRequest,
+        facts: &HashMap<String, Facts>,
+    ) -> Result<At, ControlError> {
+        let Some(address) = &req.args.pane else {
+            let caller = self.caller(req.caller.as_ref())?;
+            return Ok(caller.unwrap_or_else(|| self.current()));
+        };
+        if let Some(page) = self.named_page(req, facts)? {
+            return Ok(page);
+        }
+        let listed = self.listed(req.caller.as_ref(), facts);
+        pane_target(address, &listed, req.cmd == Cmd::PaneClose).map(|index| self.panes()[index])
+    }
+
+    pub fn tab_at(&self, address: &str) -> Result<(usize, i64), ControlError> {
+        let spaces = self.shell.spaces.iter().enumerate();
+        let open: Vec<(usize, i64)> = spaces
+            .flat_map(|(space, s)| s.tabs.order().iter().map(move |&tab| (space, tab)))
+            .collect();
+        let listed: Vec<TargetTab> = open
+            .iter()
+            .map(|&(_, tab)| TargetTab {
+                window: WINDOW,
+                tab,
             })
-            .or_else(|| {
-                self.shell.spaces.iter().enumerate().find_map(|(space, s)| {
-                    s.pages
-                        .iter()
-                        .find(|(_, p)| p.tab.key.to_string().eq_ignore_ascii_case(address))
-                        .map(|(&tab, _)| (space, tab))
-                })
-            });
-        found.ok_or_else(|| error(Code::NotFound, format!("No tab is {address}.")))
+            .collect();
+        tab_target(address, &listed).map(|index| open[index])
     }
 
     pub fn tab_target(
         &self,
         tab: Option<&str>,
         caller: Option<&ControlCaller>,
-        facts: &HashMap<String, Facts>,
     ) -> Result<(usize, i64), ControlError> {
         match tab {
-            Some(address) => self.find_tab(address),
+            Some(address) => self.tab_at(address),
             None => {
-                let at = self
-                    .caller(caller, facts)?
-                    .unwrap_or_else(|| self.current());
+                let at = self.caller(caller)?.unwrap_or_else(|| self.current());
                 Ok((at.space, at.tab))
             }
         }
     }
 
-    pub fn find_workspace(&self, name: &str) -> Result<usize, ControlError> {
-        let by_folder: Vec<usize> = (0..self.shell.spaces.len())
-            .filter(|&i| {
-                let space = &self.shell.spaces[i];
-                space.machine.is_none() && space.workspace.folder == name
+    pub fn workspace_at(&self, address: &str) -> Result<usize, ControlError> {
+        let listed: Vec<TargetWorkspace> = (0..self.shell.spaces.len())
+            .map(|space| TargetWorkspace {
+                title: self.workspace_title(space),
+                folder: self.shell.spaces[space].workspace.folder.clone(),
+                is_elsewhere: self.shell.spaces[space].machine.is_some(),
             })
             .collect();
-        let found = if by_folder.is_empty() {
-            (0..self.shell.spaces.len())
-                .filter(|&i| self.workspace_title(i) == name)
-                .collect()
-        } else {
-            by_folder
-        };
-        match found.as_slice() {
-            [one] => Ok(*one),
-            [] => Err(error(Code::NotFound, format!("No workspace is {name}."))),
-            _ => Err(error(
-                Code::Ambiguous,
-                format!("{name} names more than one workspace."),
-            )),
-        }
+        workspace_target(address, address, &listed)
     }
 
     pub fn workspace_target(
         &self,
         workspace: Option<&str>,
         caller: Option<&ControlCaller>,
-        facts: &HashMap<String, Facts>,
     ) -> Result<usize, ControlError> {
         match workspace {
-            Some(name) => self.find_workspace(name),
+            Some(address) => self.workspace_at(address),
             None => Ok(self
-                .caller(caller, facts)?
+                .caller(caller)?
                 .map_or(self.shell.selected, |at| at.space)),
         }
     }
@@ -373,7 +393,10 @@ impl Scene<'_> {
             None => self.bounds(at),
             Some(_) => None,
         };
-        let parent = super::pages::listed_parent(fact, &page.terminals[&at.pane]);
+        let parent = match self.starter(address.as_ref(), fact) {
+            Some(starter) => self.binding(self.page(starter), starter.pane).0,
+            None => super::pages::opener(&page.terminals[&at.pane]),
+        };
         ListPane {
             token,
             address,

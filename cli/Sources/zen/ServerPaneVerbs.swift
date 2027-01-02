@@ -92,7 +92,7 @@ struct ServerPaneVerbs {
                 .badRequest, "pane.send text cannot contain a <zen or </zen tag, which marks who sent a message.")
         }
         return try await server.call { connection in
-            let terminal = try await pane(address, on: connection)
+            let terminal = try await pane(address, onlyCallers: true, on: connection)
             var request = TerminalSendRequest(text: text, enter: enter)
             let limited = force ? try await forcesOnlyQuestions(connection) : false
             request.force = force && Self.mayForce(into: terminal, limited: limited)
@@ -116,7 +116,7 @@ struct ServerPaneVerbs {
 
     func press(_ keys: [PaneKey], in address: ControlAddress.Pane?, force: Bool) async throws(ZenFailure) {
         try await server.call { connection in
-            let terminal = try await pane(address, on: connection)
+            let terminal = try await pane(address, onlyCallers: true, on: connection)
             let limited = force ? try await forcesOnlyQuestions(connection) : false
             let mayForce = force && Self.mayForce(into: terminal, limited: limited)
             try await refusingBlocked(
@@ -133,7 +133,7 @@ struct ServerPaneVerbs {
         try await server.call { connection in
             let panes = try await ServerPanes.read(
                 connection, caller: server.caller, shown: shown, reaching: address)
-            let terminal = try panes.pane(address)
+            let terminal = try panes.pane(address, onlyCallers: true)
             if terminal.status == nil, panes.listing(terminal).agent != nil {
                 try await connection.press(["esc"], in: terminal.address, force: false, caller: server.caller)
             } else {
@@ -232,8 +232,11 @@ struct ServerPaneVerbs {
         try? app?.send(.view, expecting: ViewResult.self)
     }
 
-    private func pane(_ address: ControlAddress.Pane?, on connection: ServerConnection) async throws -> ServerTerminal {
-        try await ServerPanes.read(connection, caller: server.caller, shown: shown, reaching: address).pane(address)
+    private func pane(
+        _ address: ControlAddress.Pane?, onlyCallers: Bool = false, on connection: ServerConnection
+    ) async throws -> ServerTerminal {
+        try await ServerPanes.read(connection, caller: server.caller, shown: shown, reaching: address)
+            .pane(address, onlyCallers: onlyCallers)
     }
 
     func exitText(_ connection: ServerConnection) -> (String) async throws -> String {

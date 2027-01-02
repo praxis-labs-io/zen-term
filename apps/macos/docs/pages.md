@@ -7,7 +7,7 @@
 - **A pane holds a terminal or a page,** as `PaneContent`. Code that reads a pane says what a page means there. A page has no program, so it never counts as busy.
 - **A page float is for the person.** An agent can't read it, run script in it or capture it. Its sign-in carries to the agent's other pages.
 - **Cookies are kept apart by machine and by agent.** `page_store_key` in the core names each store.
-- **An agent can use only the pages it opened,** or that its helpers opened (`PageCallerScope`).
+- **An agent can use only the pages it opened,** or that its helpers opened (the core's `page_reach_refusal`).
 
 ## Loading
 

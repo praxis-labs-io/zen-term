@@ -13,8 +13,9 @@ zen pane read --pane dev --lines 40          # its output, instead of restarting
 ```
 
 - Name every pane after what it runs (`dev`, `tests`), so the sidebar and
-  `zen list` read clearly. A name is unique only among your panes, and reaches
-  yours before another session's. Before starting something long-running,
+  `zen list` read clearly. A name reaches your pane before another session's.
+  `zen pane close`, `send`, `keys` and `interrupt` find only yours by name, so
+  use the address for any other. Before starting something long-running,
   check `zen list` for a pane of yours already running it, and use that one.
 - To restart one, run it again with `--replace`: it closes your pane of that
   name and starts the new one with the name.

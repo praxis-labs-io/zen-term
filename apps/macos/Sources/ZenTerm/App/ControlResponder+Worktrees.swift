@@ -54,7 +54,7 @@ extension ControlResponder {
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: entry, repoRoot: repoRoot)
         let origin = WorktreeOrigin(parent: entry, worktree: worktree)
         if let place = openPlace(of: opened) { return .success(present(place, focus: request.args.focus)) }
-        switch findOpenWorkspace(opened.path.path) {
+        switch workspace(at: opened.path.path) {
         case .success(let place): return .success(present(place, focus: request.args.focus))
         case .failure(let error) where error.code != .notFound: return .failure(error)
         case .failure: break
