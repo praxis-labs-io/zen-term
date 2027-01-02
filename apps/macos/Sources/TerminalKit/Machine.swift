@@ -1,5 +1,6 @@
 import Foundation
 import ServerKit
+import ZenTermCore
 
 /// A machine the server added, and whether its server can be reached.
 public struct Machine: Equatable, Sendable {

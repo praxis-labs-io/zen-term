@@ -1,5 +1,4 @@
 [
-{"file":"apps/macos/Tests/ServerKitTests/ShellIntegrationLaunchTests.swift","text":"            let process = Process()","character":27},
 {"file":"apps/macos/Tests/ZenTermTests/Features/Diagnostics/DiagnosticsBundleBuilderTests.swift","text":"        let process = Process()","character":23},
 {"file":"apps/macos/Tests/ZenTermTests/TestSupport/LeakCheckTests.swift","text":"        let child = Process()","character":21}
 ]

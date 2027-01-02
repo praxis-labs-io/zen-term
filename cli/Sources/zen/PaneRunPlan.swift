@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import LayoutKit
 import ServerKit
+import ZenTermCore
 
 // What `zen pane run` asks this machine's server to start: the program in a login shell as the app starts a pane, and
 // the labels an app places it by, beside the pane it names or the caller's.
@@ -296,9 +297,9 @@ struct PaneRunPlan {
     ) -> TerminalRunRequest {
         let script = PaneLaunchScript.argv(
             running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true,
-            onMac: launch.facts.isMac)
-        let integration = ShellIntegrationLaunch(
-            argv: script, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,
+            onMac: launch.facts.isMac())
+        let integration = shellIntegrationLaunch(
+            argv: script, on: launch.facts, thisMachine: launch.machine == nil ? launch.environment : nil,
             appBin: launch.appBin)
         let besideCaller = target == nil || target?.address == caller?.address
         let cwd = options.cwd ?? (besideCaller ? launch.folder : target.map(folder(of:)))

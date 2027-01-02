@@ -1,6 +1,7 @@
 import AgentSetup
 import Foundation
 import ServerKit
+import ZenTermCore
 
 struct OnboardingLesson: Equatable {
     static let workspaceName = "ZenTerm Lesson"
@@ -9,6 +10,6 @@ struct OnboardingLesson: Equatable {
 
     // By path, because an older zen that comes first on the user's PATH has no `lesson` command.
     func program(zen: URL, shell: String) -> PaneProgram {
-        PaneProgram(command: "\(PaneLaunchScript.singleQuoted(zen.path, for: shell)) lesson \(agent.rawValue)")
+        PaneProgram(command: "\(singleQuoted(text: zen.path, shell: shell)) lesson \(agent.rawValue)")
     }
 }

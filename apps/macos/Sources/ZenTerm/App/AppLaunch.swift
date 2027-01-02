@@ -1,5 +1,6 @@
 import AppKit
 import ServerKit
+import ZenTermCore
 
 public enum AppLaunch {
     public static func run() {

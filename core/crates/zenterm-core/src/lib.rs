@@ -10,6 +10,7 @@ pub mod naming;
 pub mod notices;
 pub mod pages;
 pub mod panes;
+pub mod shells;
 pub mod storage;
 pub mod tabs;
 pub mod theme;
