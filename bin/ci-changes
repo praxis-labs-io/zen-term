@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+# Reads a pull request's changed files, one per line, and prints which CI jobs they need as the Detect Changes job's outputs.
+# An output left out counts as needed. bin/check-path-lists fails when a path below matches no file.
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+from repo_files import matches  # noqa: E402
+
+MAC_RESOURCES = "apps/macos/Sources/ZenTerm/Resources"
+PROCESS_ICON = "apps/macos/Sources/ZenTerm/UI/ProcessIcon.swift"
+FILTER = [".github/workflows/ci.yml", "bin/ci-changes", "bin/lib/repo_files.py"]
+
+JOB_PATHS = {
+    "linux_app": FILTER + [
+        "apps/linux",
+        "core",
+        MAC_RESOURCES,
+        PROCESS_ICON,
+        "cli/Sources/AgentSetup/Pages/markdown",
+        "vendor/ghostty",
+        "patches/ghostty-*.patch",
+        "bin/build-linux-ghostty",
+        "bin/lib/ghostty-patches.sh",
+        "mise.toml",
+        ".gitmodules",
+    ],
+    # The bridge holds a copy of ZenTerm's program icons, and the iPhone app takes its icons from ZenTerm's.
+    "bridge": FILTER + [
+        "bridge",
+        "bin/phone-bridge",
+        "bin/lib/phone-bridge.mjs",
+        "bin/tests/phone-bridge.mjs",
+        PROCESS_ICON,
+        MAC_RESOURCES + "/*.svg",
+    ],
+    "ios_app": FILTER + [
+        "apps/ios",
+        "bridge",
+        "apps/macos/icon/zen-term-avatar-1024.png",
+        MAC_RESOURCES + "/*.svg",
+    ],
+}
+# ReferenceConfigTests reads these, so they need the macOS tests though they are docs.
+TESTED_DOCS = ["docs/config"]
+# A change to only these skips the macOS tests. One that does not exist yet skips nothing, so no check covers them.
+UNTESTED = [
+    "docs",
+    "planning",
+    ".agents",
+    "README.md",
+    "ROADMAP.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "LICENSE",
+    "apps/macos/docs",
+    "apps/linux/docs",
+    "cli/docs",
+    "core/docs",
+    "apps/ios",
+    "bridge",
+]
+
+
+def any_match(path, patterns):
+    return any(matches(path, pattern) for pattern in patterns)
+
+
+def needed(files):
+    if not files:
+        return {"code": True}
+    jobs = {job: any(any_match(path, paths) for path in files) for job, paths in JOB_PATHS.items()}
+    jobs["code"] = any(any_match(path, TESTED_DOCS) or not any_match(path, UNTESTED) for path in files)
+    return jobs
+
+
+if __name__ == "__main__":
+    for job, runs in needed([line for line in sys.stdin.read().splitlines() if line]).items():
+        print("{}={}".format(job, str(runs).lower()))

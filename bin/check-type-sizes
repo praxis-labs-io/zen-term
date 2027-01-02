@@ -7,6 +7,8 @@ LIST=bin/oversized-types.txt
 SOURCES=(apps/macos/Sources cli/Sources)
 BASE_REF="${TYPE_SIZE_BASE_REF:-origin/main}"
 
+python3 bin/lib/repo_files.py bin/check-type-sizes "${SOURCES[@]/%//*.swift}"
+
 base=$(git merge-base HEAD "$BASE_REF" 2>/dev/null) || {
     echo "✗ no merge base with $BASE_REF: fetch it (git fetch origin main), and in CI check out with fetch-depth: 0" >&2
     exit 1

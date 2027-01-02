@@ -2,8 +2,12 @@
 """Print whether a PR changes an input to the static Linux zen build."""
 
 import json
+import os
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+from repo_files import require  # noqa: E402
 
 manifest = json.loads(subprocess.check_output(["swift", "package", "dump-package"]))
 targets = {target["name"]: target for target in manifest["targets"]}
@@ -29,6 +33,7 @@ paths = {
     "vendor/ghostty",
     "vendor/zen-server",
 }
+require(os.getcwd(), "bin/ci-linux-zen-paths", sorted(paths))
 
 pending = ["zen"]
 visited = set()

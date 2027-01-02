@@ -92,13 +92,6 @@ The Mac already sorts its code by feature: `Agents`, `Machines`, `Palette`, `Pan
 - **Files both apps use move to `core/`.** The Linux app reads its page styles, page scripts and icons from the Mac app's folder, so after the move one app would depend on the other. Swift bundles files only inside its own targets, so the Mac may take them through `ZenTermCore`.
 - **It is separate from the move** because Rust imports change with the folders. The move stays a pure move.
 
-### Before the first folder is renamed
-
-Two gaps are older than the move. A renamed folder sets off the first one, so both are fixed before anything else in this step.
-
-- **Three checks pass when a folder they read is missing.** They are `bin/lib/serverkit_chrome_rule.py`, the copy rules in `bin/lint`, and the folder list in `bin/check-warnings`. Done when each one fails if a folder it lists is missing or has no source files.
-- **CI skips the Linux app when a change touches only the Mac files it uses.** They are `apps/macos/Sources/ZenTerm/Resources/`, `cli/Sources/AgentSetup/Pages/markdown/` and `apps/macos/Sources/ZenTerm/UI/ProcessIcon.swift`. Done when the `linux_app` filter in `.github/workflows/ci.yml` names every file outside `apps/linux` and `core` that the Linux app or its tests read.
-
 ## Step 5: The Ghostty fork
 
 ZenTerm changes Ghostty through patch files that each build applies. There are 10: 8 in `patches/`, 1 in the Linux app and 1 in `zen-server`. Each one becomes a commit in a thin fork, and every build pins that fork.

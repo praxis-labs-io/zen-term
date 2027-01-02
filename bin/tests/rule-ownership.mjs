@@ -54,6 +54,8 @@ const tree = {
   'core/crates/zenterm-core/src/lib.rs': 'pub mod naming;\n\n#[cfg(test)]\nmod tests;\n',
   'core/crates/zenterm-core/src/naming.rs': 'pub fn name() {}\n',
   'apps/macos/Sources/ZenTerm/WorkspaceOrder.swift': 'struct WorkspaceOrder {\n    let names: [String]\n}\n',
+  'apps/macos/Sources/ZenTerm/App.swift': 'struct App {}\n',
+  'cli/Sources/zen/main.swift': 'struct Zen {}\n',
   [`${linux}/main.rs`]: `mod order;\nmod socket;\nmod view;\n\nfn main() {\n    let _ = gtk4::Application::builder();\n}\n`,
   [`${linux}/view.rs`]: view,
   [`${linux}/order.rs`]: rules,
@@ -324,6 +326,18 @@ test('a listed path that no longer exists fails, so a rename updates the row', (
   assertFails(platform, /lists apps\/linux\/crates\/zenterm-linux\/src\/socket\.rs, which does not exist/);
 });
 
+test('a renamed source folder fails even once every row names its new place', () => {
+  for (const [folder, renamed] of [[linux, `${linux}-renamed`], ['apps/macos/Sources', 'apps/macos/Code'], ['cli/Sources', 'cli/Code']]) {
+    const root = fixture();
+    renameSync(join(root, folder), join(root, renamed));
+    const path = join(root, 'core/ownership.json');
+    writeFileSync(path, readFileSync(path, 'utf8').replaceAll(`${folder}/`, `${renamed}/`));
+    const { status, stderr } = runCheck(root);
+    assert.equal(status, 1, folder);
+    assert.ok(stderr.includes(`rule_ownership.py reads ${folder}/*.`), stderr);
+  }
+});
+
 test('a pending row whose name its file no longer declares fails', () => {
   const root = edited('apps/macos/Sources/ZenTerm/WorkspaceOrder.swift', (text) => text.replace('WorkspaceOrder', 'WorkspaceSort'));
   assertFails(root, /ZEN-2 names WorkspaceOrder in apps\/macos\/Sources\/ZenTerm\/WorkspaceOrder\.swift, which no longer declares it/);
@@ -403,7 +417,7 @@ test('the hook allows every edit it cannot decide', () => {
 });
 
 function withScripts(root) {
-  for (const path of ['bin/check-rule-ownership', 'bin/lib/rule_ownership.py', '.githooks/pre-commit']) {
+  for (const path of ['bin/check-rule-ownership', 'bin/lib/repo_files.py', 'bin/lib/rule_ownership.py', '.githooks/pre-commit']) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     copyFileSync(join(repo, path), join(root, path));
   }

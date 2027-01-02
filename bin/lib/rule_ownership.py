@@ -8,11 +8,14 @@ import re
 import subprocess
 import sys
 
+import repo_files
+
 OWNERSHIP = "core/ownership.json"
 LINUX_SOURCES = "apps/linux/crates/zenterm-linux/src"
 MAC_SOURCES = ("apps/macos/Sources/", "cli/Sources/")
 CORE_SOURCES = "core/crates/zenterm-core/src"
 CORE_LIB = CORE_SOURCES + "/lib.rs"
+READ_SOURCES = (LINUX_SOURCES + "/*.rs",) + tuple(top + "*.swift" for top in MAC_SOURCES)
 STATES = {"pending", "moved"}
 
 # glib and gio are an event loop, files and D-Bus, which rule code uses too. prelude only brings trait methods in.
@@ -480,7 +483,8 @@ def check(root, base_ref):
         data = load_ownership(root)
     except OwnershipError as error:
         return [str(error)]
-    return check_rows(root, data, base) + check_linux_files(root, data, base) + check_core_dependencies(root)
+    missing = repo_files.missing(repo_files.repo_files(root), "bin/lib/rule_ownership.py", READ_SOURCES)
+    return missing + check_rows(root, data, base) + check_linux_files(root, data, base) + check_core_dependencies(root)
 
 
 def main(arguments):

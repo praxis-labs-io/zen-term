@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -16,6 +16,9 @@ function checkout(name) {
   const dir = join(root, name);
   const files = {
     'bin/build-zenterm-core': '#!/bin/sh\n',
+    'bin/build-ghosttykit': '#!/bin/sh\n',
+    'bin/lib/ghostty-patches.sh': '# patches\n',
+    'bin/lib/zenterm-core.sh': '# core\n',
     'mise.toml': '[tools]\n',
     'core/Cargo.toml': '[workspace]\n',
     'core/Cargo.lock': 'version = 4\n',
@@ -60,4 +63,26 @@ test('a changed zenterm_core.swift fails verification', () => {
   const { status, stderr } = stamp(copy, 'verify', 'zenterm-core');
   assert.equal(status, 1);
   assert.match(stderr, /ZenTermCore does not match its build stamp/);
+});
+
+test('a ZenTermCore whose Rust sources moved is neither verified nor stamped', () => {
+  const copy = checkout('worktrees/moved-sources');
+  cpSync(join(built, coreXCFramework), join(copy, coreXCFramework), { recursive: true });
+  mkdirSync(dirname(join(copy, coreSwift)), { recursive: true });
+  copyFileSync(join(built, coreSwift), join(copy, coreSwift));
+  renameSync(join(copy, 'core/crates'), join(copy, 'core/modules'));
+  for (const command of ['write', 'verify']) {
+    const { status, stderr } = stamp(copy, command, 'zenterm-core');
+    assert.equal(status, 1, command);
+    assert.match(stderr, /core\/crates/);
+  }
+  assert.match(stamp(copy, 'verify', 'zenterm-core').stderr, /cannot read every input of ZenTermCore/);
+});
+
+test('a GhosttyKit built with no patches is not stamped', () => {
+  const copy = checkout('worktrees/no-patches');
+  mkdirSync(join(copy, 'Frameworks/GhosttyKit.xcframework'), { recursive: true });
+  const { status, stderr } = stamp(copy, 'write', 'ghosttykit');
+  assert.equal(status, 1);
+  assert.match(stderr, /patches\/ghostty-\*\.patch/);
 });
