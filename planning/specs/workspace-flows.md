@@ -2,7 +2,7 @@
 
 Part of the [shared workspace plan](workspaces.md). That plan holds the model, and [Sessions](workspace-sessions.md) and [Context](workspace-context.md) hold the details. This spec draws the paths a person takes through them, and lists what the flows add or change.
 
-**Proposed.** Nobody has approved these interactions, and no high-fidelity design starts until someone does. The work is on hold through step 6 of the [house move](house-move.md).
+**Proposed.** Nobody has approved these interactions, and no high-fidelity design starts until someone does. The work is on hold through step 7 of the [house move](house-move.md).
 
 A session starts with a shell unless the person asks for a setup or returns to earlier work.
 

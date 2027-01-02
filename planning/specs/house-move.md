@@ -15,15 +15,16 @@ This spec holds the decisions and the steps. The tracker page holds the progress
 | 2. Release | Ship everything on `main` since 2.2.1 | The release is out and the installed app runs it |
 | 3. Move | One pull request that only moves files and fixes paths | Both desktop apps build and pass every check, and no behavior changed |
 | 4. Matching names | One pull request that sorts the Linux app into the Mac's feature folders | The same feature has the same folder name in both apps |
-| 5. Docs | One pull request: new root files, a guide per part, old docs cut | Every doc is in the table below, and the doc checks pass |
-| 6. Placement checks | One pull request: the phone and parity rules become checks | Breaking either rule fails the check |
-| 7. How work happens | Scope the workflow from real sessions, then write it into the repo | Its own plan, after step 6 |
+| 5. Ghostty fork | Our changes to Ghostty become commits in a fork | The Mac app, the Linux app and the server build from the same fork commit, and no patch file is left |
+| 6. Docs | One pull request: new root files, a guide per part, old docs cut | Every doc is in the table below, and the doc checks pass |
+| 7. Placement checks | One pull request: the phone and parity rules become checks | Breaking either rule fails the check |
+| 8. How work happens | Scope the workflow from real sessions, then write it into the repo | Its own plan, after step 7 |
 
 Three kinds of work wait:
 
-- **[Sessions and context](workspaces.md)** wait through step 6. [Kept pages](../../docs/architecture.md#kept-pages) were the one part that went first.
+- **[Sessions and context](workspaces.md)** wait through step 7. [Kept pages](../../docs/architecture.md#kept-pages) were the one part that went first.
 - **New Mac features** wait until Linux has 10 or fewer commands pending. 56 of 113 are pending. Fixes carry on.
-- **The rest of the core move** waits until after step 6. Work already started finishes.
+- **The rest of the core move** waits until after step 7. Work already started finishes.
 
 ## Step 1: Clean slate
 
@@ -91,7 +92,23 @@ The Mac already sorts its code by feature: `Agents`, `Machines`, `Palette`, `Pan
 - **Files both apps use move to `core/`.** The Linux app reads its page styles, page scripts and icons from the Mac app's folder, so after the move one app would depend on the other. Swift bundles files only inside its own targets, so the Mac may take them through `ZenTermCore`.
 - **It is separate from the move** because Rust imports change with the folders. The move stays a pure move.
 
-## Step 5: The docs
+### Before the first folder is renamed
+
+Two gaps are older than the move. A renamed folder sets off the first one, so both are fixed before anything else in this step.
+
+- **Three checks pass when a folder they read is missing.** They are `bin/lib/serverkit_chrome_rule.py`, the copy rules in `bin/lint`, and the folder list in `bin/check-warnings`. Done when each one fails if a folder it lists is missing or has no source files.
+- **CI skips the Linux app when a change touches only the Mac files it uses.** They are `apps/macos/Sources/ZenTerm/Resources/`, `cli/Sources/AgentSetup/Pages/markdown/` and `apps/macos/Sources/ZenTerm/UI/ProcessIcon.swift`. Done when the `linux_app` filter in `.github/workflows/ci.yml` names every file outside `apps/linux` and `core` that the Linux app or its tests read.
+
+## Step 5: The Ghostty fork
+
+ZenTerm changes Ghostty through patch files that each build applies. There are 10: 8 in `patches/`, 1 in the Linux app and 1 in `zen-server`. Each one becomes a commit in a thin fork, and every build pins that fork.
+
+- **It gets its own short plan first.** The plan settles where the fork lives, how we merge a new Ghostty into it, and how a change to it gets reviewed.
+- **It comes before the docs** because the docs step writes the Ghostty guide. Written earlier, the guide would describe patches that are about to go.
+- **It comes after matching names** because both change how the Linux app builds.
+- **It changes two repos.** `zen-server` and this one each move to the fork in their own pull request.
+
+## Step 6: The docs
 
 ### Who each folder is for
 
@@ -156,7 +173,7 @@ This table goes in root `AGENTS.md`.
 | `docs/specs/installation-adoption.md` | 1,519 | Move to `planning/specs/` |
 | `docs/specs/agent-mailbox.md`, `agent-work.md` | 7,063 | Move to `planning/ideas/` |
 | `docs/wip/`, two concepts | 1,284 | Move to `planning/ideas/`, with the canvas in `page-templates/` |
-| `docs/specs/linux/plan.md`, `research.md`, `ghostty-spike.md` | 6,418 | What is still true goes to the Linux app's guide and docs, including the plan for each pending command, which step 6 points to. Then delete |
+| `docs/specs/linux/plan.md`, `research.md`, `ghostty-spike.md` | 6,418 | What is still true goes to the Linux app's guide and docs, including the plan for each pending command, which step 7 points to. Then delete |
 | `docs/specs/linux/desk-handoff.md`, `README.md` | 1,770 | Delete. Notes for a handoff that finished |
 | `docs/specs/linux/headless-machine.md` | 449 | Move to `planning/specs/placing-terminals.md`. Its two bugs are still open |
 | `docs/specs/house-move.md` | | Move to `planning/specs/`. Delete it once the move is done, as `AGENTS.md` says of a finished spec |
@@ -184,13 +201,13 @@ These ship in the docs pull request, so the docs pass them on the first day.
 
 No check can tell whether a doc is worth reading. Review still owns that.
 
-## Step 6: Placement checks
+## Step 7: Placement checks
 
 - **The phone joins the ownership check.** Today it covers Mac and Linux files only. The bridge's copied rules get rows in `core/ownership.json`, and those files can't grow. The iPhone app is covered too. It once decided for itself when a message had arrived, and that caused a double message.
 - **Linux parity needs a plan.** The code accepts a pending command with no reason. Pending will have to name its plan, or the core won't compile. The count can only go down, so a new Mac command ships with its Linux half or trades places with one that is pending. "Never" gets a limit too, or marking a command that way would get around the rule.
 - **Features that aren't commands** can't be caught this way. The shipping steps and the pull request template ask for them.
 
-## Step 7: How work happens
+## Step 8: How work happens
 
 Today the process depends on a person steering it, through prompts, skills and instructions. The goal is that an agent can follow it alone.
 
@@ -202,7 +219,7 @@ This gets its own plan once the rest is done.
 
 ## The end structure
 
-Where the repo ends up once the core move, Linux parity and the Ghostty fork are done. That is past step 7. Each mark says how settled a line is:
+Where the repo ends up once the core move and Linux parity are done. That is past step 8. Each mark says how settled a line is:
 
 - **[D]** is decided.
 - **[L]** is already written in the [Linux plan](linux/plan.md) or `core/ownership.json`.
@@ -283,15 +300,14 @@ bin/
 
 ## Not part of this
 
-- **The Ghostty fork.** It is agreed, and it replaces both patch folders. It gets its own plan, because it changes what all three builds run on.
-- **The rest of the core move.** It picks up again after step 6. One question is open for it: does the server client go in `zenterm-core`, or in a crate of its own? The [Linux plan](linux/plan.md) puts `ServerKit` in `zenterm-core`. This spec says the core runs nothing, and its end structure suggests a separate `zenterm-server-client`.
+- **The rest of the core move.** It picks up again after step 7. One question is open for it: does the server client go in `zenterm-core`, or in a crate of its own? The [Linux plan](linux/plan.md) puts `ServerKit` in `zenterm-core`. This spec says the core runs nothing, and its end structure suggests a separate `zenterm-server-client`.
 - **Bringing `zen-server` into this repo,** renaming anything users see, and replacing Linear.
 
 ## Risks
 
 - **A path the script misses.** Most would fail the build. A release script might not, which is why step 3 has a test release build.
 - **Work that starts mid-move.** Any branch open across step 3 gets a painful merge, which is why step 1 comes first.
-- **Cutting something that mattered.** `docs/architecture.md` holds real warnings. Step 5 lists every one it drops.
+- **Cutting something that mattered.** `docs/architecture.md` holds real warnings. Step 6 lists every one it drops.
 
 ## Decided
 
@@ -302,8 +318,9 @@ bin/
 - The workflow gets its own plan at the end.
 - Specs, ideas and research live in `planning/`.
 - The Mac app's `Core` folder becomes `Services`, so core means one thing.
-- New Mac features are paused until Linux has 10 or fewer commands pending. Fixes carry on, work already started finishes, and the core move picks up after step 6.
+- The Ghostty fork is step 5, after matching names and before the docs.
+- New Mac features are paused until Linux has 10 or fewer commands pending. Fixes carry on, work already started finishes, and the core move picks up after step 7.
 - Specs and ideas have no word limit.
 - Pages live in `~/.zenterm/workspaces/<workspace>/pages/`.
 
-The limits marked *proposed* get settled in step 5. The server client question under "Not part of this" belongs to the core move. Nothing else is open.
+The limits marked *proposed* get settled in step 6. The server client question under "Not part of this" belongs to the core move. Nothing else is open.

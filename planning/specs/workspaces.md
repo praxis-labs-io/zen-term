@@ -108,7 +108,7 @@ The rows are milestones, not tickets. Split each into reviewable changes using t
 | 3B. Reuse | Workspace Context: test a second domain, then try one personal Page template | Start a comparison in another workspace without the first workspace's data or authority. Remove the template and reopen both instances. |
 | Later | User library: components and other asset kinds | Add a kind when a second real workflow needs it. Define its inputs, ownership, portability and removal before shipping. |
 
-This work, watching a real handoff for 2B included, is on hold through step 6 of the [house move](house-move.md). It starts with that observation. After 1, run 2A and 2B in parallel. Git discovery needs exact session targeting; checkout recovery also needs resume. Reuse needs a kept source, not the full recovery system. No epic waits for a general asset library.
+This work, watching a real handoff for 2B included, is on hold through step 7 of the [house move](house-move.md). It starts with that observation. After 1, run 2A and 2B in parallel. Git discovery needs exact session targeting; checkout recovery also needs resume. Reuse needs a kept source, not the full recovery system. No epic waits for a general asset library.
 
 ## First review: decisions before tickets
 
