@@ -1,5 +1,6 @@
 // The control socket `zen` drives the app through, answered by commands that run on the GTK thread.
 
+pub mod closing;
 pub mod floats;
 pub mod handler;
 pub mod ops;

@@ -166,6 +166,7 @@ pub fn stylesheet(
     let (xs, lg, inset) = (Height::XS, Height::LG, Spacing::CONTROL_INSET);
     let (s12, s20) = (Spacing::S12, Spacing::S20);
     let nav_gap = Spacing::NAV_SECTION_GAP;
+    let (modal_top, modal_side) = (Spacing::MODAL_INSETS.top, Spacing::MODAL_INSETS.left);
     let ease = format!(
         "background-color {}ms {}",
         Motion::FADE.as_millis(),
@@ -296,7 +297,7 @@ pub fn stylesheet(
 .{scope} button.drop {{background:{landing};box-shadow:inset 0 0 0 {border}px {accent};}}
 .{scope} button.insert-before {{box-shadow:inset {focus}px 0 0 {accent};}}
 .{scope} button.insert-after {{box-shadow:inset -{focus}px 0 0 {accent};}}
-.{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:{modal_shadow};outline:{border}px solid {line};outline-offset:-{border}px;}}
+.{scope} .confirm, .{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:{modal_shadow};outline:{border}px solid {line};outline-offset:-{border}px;}}
 .{scope} .palette .nested {{color:{subtle};}}
 .{scope} .palette .search {{min-height:{search_row}px;padding:0 {s12}px;border-bottom:{border}px solid {line};color:{muted};}}
 .{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{title}px;font-weight:{regular};color:{normal};min-height:0;padding:0;}}
@@ -316,6 +317,14 @@ pub fn stylesheet(
 .{scope} .palette .hint {{color:{muted};font-size:{caption}px;font-weight:{label};}}
 .{scope} .palette undershoot.top {{background:linear-gradient(to bottom, {modal}, alpha({modal}, 0)) no-repeat top / 100% {s16}px;}}
 .{scope} .palette undershoot.bottom {{background:linear-gradient(to top, {modal}, alpha({modal}, 0)) no-repeat bottom / 100% {s16}px;}}
+.{scope} .confirm {{padding:{modal_top}px {modal_side}px;}}
+.{scope} .confirm .heading {{font-size:{title}px;font-weight:{title_weight};}}
+.{scope} .confirm .message {{color:{muted};font-size:{small}px;}}
+.{scope} .confirm button {{min-height:{control}px;font-weight:{title_weight};}}
+.{scope} .confirm button:hover {{color:{subtle};}}
+.{scope} .confirm button.destructive {{background:{rest};color:{refusal};}}
+.{scope} .confirm button.destructive:hover {{background:{hover};}}
+.{scope} .confirm button:focus {{box-shadow:inset 0 0 0 {border}px {ring};}}
 .{scope} .bar button.tab {{padding-left:{s4}px;}}
 .{scope} .bar button.tab .dot {{margin-left:{s2}px;}}
 {chips}{notices}"#

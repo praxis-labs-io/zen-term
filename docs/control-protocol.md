@@ -550,8 +550,6 @@ Asks a person the question a machine login's ssh asks, in that login's card, and
 
 **What it does another way:**
 
-- **A close does not look for running children.** It checks only the panes it closes itself, and the children that close with them end without a refusal.
-- The window's last workspace or tab is `refused` even with `force`, and the answer has no `details`.
 - `pane.close` on a page in a drawer is a `bad_request`, as it is for a terminal there.
 - `workspace.open` finds only a workspace that is open. One that is only in the workspaces file is `not_found`.
 - A folder has to be spelled as `view` gives it, apart from `.`, `..` and a trailing slash. A link to it is `not_found`.

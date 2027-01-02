@@ -3,6 +3,8 @@ import TabKit
 import Testing
 import ZenTermTestSupport
 
+import struct ZenTermCore.CloseStakes
+
 @testable import ZenTerm
 
 @Suite(.leakChecked)
@@ -203,8 +205,8 @@ struct PaneMovePlanTests {
 
     @Test func movingATabsOnlyTiledPanePlansShellKeepCloseOrRefusal() throws {
         let pane = PaneMovePlan.Pane(token: 1, tab: tabA, isOnlyTiled: true, floats: [2])
-        let idle = CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: false, panes: [], floats: [])
-        let busy = CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: true, panes: [], floats: [])
+        let idle = CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: false)
+        let busy = CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: true)
 
         #expect(
             PaneMovePlan.decide(
@@ -261,7 +263,7 @@ struct PaneMovePlanTests {
             arrivalRefusal: { _, _ in nil },
             closeStakes: { _, leaving in
                 leftOut = leaving
-                return CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: false, panes: [], floats: [])
+                return CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: false)
             },
             shownScratch: nil)
 

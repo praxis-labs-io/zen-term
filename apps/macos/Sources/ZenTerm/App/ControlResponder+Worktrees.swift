@@ -90,8 +90,8 @@ extension ControlResponder {
             return .success(NoPayload())
         }
         let stakes = windows().map { $0.closeStakes(atPath: folder) }
-        let closesWindow = stakes.contains(where: \.closesWindow)
-        guard closesWindow || stakes.contains(where: \.isRunning) else { return .success(NoPayload()) }
+        let closesWindow = stakes.contains(where: \.stakes.closesWindow)
+        guard closesWindow || stakes.contains(where: \.stakes.isRunning) else { return .success(NoPayload()) }
         let details = ControlError.Details(
             panes: stakes.flatMap(\.panes), floats: stakes.flatMap(\.floats), closesWindow: closesWindow, files: nil,
             lostCommits: nil)

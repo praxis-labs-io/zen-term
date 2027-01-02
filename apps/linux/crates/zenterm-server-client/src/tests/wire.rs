@@ -85,6 +85,7 @@ fn a_terminal_started_on_another_machine_names_this_core_as_its_starter() {
         labels: BTreeMap::from([("zen.started-by".to_string(), "core-air".to_string())]),
         on: Some("core-air".to_string()),
         keep: true,
+        restart_shell: Some(vec!["/bin/zsh".to_string()]),
         ..RunRequest::default()
     };
     let record = json!({"address": "air/t3", "state": "live"});
@@ -93,6 +94,7 @@ fn a_terminal_started_on_another_machine_names_this_core_as_its_starter() {
         || {
             let (id, params) = fake.request("terminal.run");
             assert_eq!(params["on"], "core-air");
+            assert_eq!(params["restart_shell"], json!(["/bin/zsh"]));
             assert_eq!(params["labels"], json!({"zen.started-by": "core"}));
             fake.reply(id, record.clone());
         },

@@ -4,6 +4,7 @@ import TabKit
 import TerminalKit
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm

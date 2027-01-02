@@ -1,5 +1,6 @@
 pub mod agents;
 mod characters;
+pub mod close_stakes;
 pub mod commands;
 pub mod config;
 pub mod config_text;
@@ -10,6 +11,7 @@ pub mod naming;
 pub mod notices;
 pub mod pages;
 pub mod panes;
+pub mod shells;
 pub mod storage;
 pub mod tabs;
 pub mod theme;

@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import LayoutKit
 import ServerKit
+import ZenTermCore
 
 // What `zen pane split`, `zen tab new` and `zen workspace new` ask this machine's server to start: a shell, or a command
 // that drops to that shell when it ends, as the app opens a pane, labeled for the place an app puts it.
@@ -142,10 +143,10 @@ struct PaneOpenPlan {
         let argv =
             command.flatMap { $0.isEmpty ? nil : $0 }.map {
                 PaneLaunchScript.argv(
-                    running: $0, in: launch.shell, closesOnExit: false, marksExit: false, onMac: launch.facts.isMac)
+                    running: $0, in: launch.shell, closesOnExit: false, marksExit: false, onMac: launch.facts.isMac())
             } ?? launch.shell
-        let integration = ShellIntegrationLaunch(
-            argv: argv, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,
+        let integration = shellIntegrationLaunch(
+            argv: argv, on: launch.facts, thisMachine: launch.machine == nil ? launch.environment : nil,
             appBin: launch.appBin)
         var request = TerminalRunRequest(
             argv: integration.argv, cwd: cwd, environment: integration.environment, keep: true,

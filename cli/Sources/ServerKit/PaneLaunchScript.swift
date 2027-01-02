@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 /// The login shell argv that starts a pane's shell or runs a pane's command, titled, with its exit marked.
 public enum PaneLaunchScript {
@@ -40,7 +41,7 @@ public enum PaneLaunchScript {
     }
 
     private static func arguments(_ argv: [String]) -> String {
-        (argv.dropFirst().dropLast() + [singleQuoted(argv.last ?? "", for: "/bin/sh")]).joined(separator: " ")
+        (argv.dropFirst().dropLast() + [singleQuoted(text: argv.last ?? "", shell: "/bin/sh")]).joined(separator: " ")
     }
 
     /// The login shell of a machine whose server reports none: the account's own, which `$SHELL` names there.
@@ -84,7 +85,7 @@ public enum PaneLaunchScript {
     ) -> [String] {
         loginArgv(in: shellArgv) { sh in
             let tail =
-                closesOnExit ? "" : ShellIntegrationLaunch.reexec(shellArgv, onMac: onMac) { shellWord($0, for: sh) }
+                closesOnExit ? "" : shellReexec(shellArgv: shellArgv, onMac: onMac, reader: sh)
             let title = titling(command, for: sh)
             if !(closesOnExit || marksExit) {
                 return "\(title)\(command); \(tail)"
@@ -99,7 +100,7 @@ public enum PaneLaunchScript {
     private static func titling(_ command: String, for shell: String) -> String {
         let title = String(
             command.unicodeScalars.map { $0.properties.generalCategory == .control ? " " : Character($0) })
-        return "printf '\\033]2;%s\\007' \(singleQuoted(cutToTitleLimit(title), for: shell)); "
+        return "printf '\\033]2;%s\\007' \(singleQuoted(text: cutToTitleLimit(title), shell: shell)); "
     }
 
     // libghostty ignores an OSC 2 title of 256 bytes or more, which a command with an absolute path easily reaches.
@@ -117,22 +118,6 @@ public enum PaneLaunchScript {
             fitted.append(character)
         }
         return fitted + ellipsis
-    }
-
-    private static func shellWord(_ word: String, for shell: String) -> String {
-        let plain =
-            !word.isEmpty && word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./=:,+@%".contains($0)) }
-        return plain ? word : singleQuoted(word, for: shell)
-    }
-
-    /// `text` as one single-quoted word in `shell`'s syntax. fish reads `\\` and `\'` as escapes inside single quotes,
-    /// where a POSIX shell takes every byte literally.
-    public static func singleQuoted(_ text: String, for shell: String) -> String {
-        guard URL(fileURLWithPath: shell).lastPathComponent == "fish" else {
-            return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        }
-        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-        return "'" + escaped + "'"
     }
 
     // A `-c` shell runs no prompt hook, so the program's own exit reports no OSC 133 mark of its own.

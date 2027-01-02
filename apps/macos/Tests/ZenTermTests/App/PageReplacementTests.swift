@@ -51,11 +51,13 @@ struct PageReplacementTests {
         PageReach(caller: Int64(caller), agent: agent, parents: [:])
     }
 
-    private func stakes(running title: String?) -> CloseStakes {
+    private func stakes(running title: String?) -> ListedCloseStakes {
         let panes = title.map {
             [ListResult.Pane(token: shell, drawer: nil, title: $0, cwd: nil, busy: true, agent: nil)]
         }
-        return CloseStakes(closesWindow: false, isRunning: title != nil, panes: panes ?? [], floats: [])
+        return ListedCloseStakes(
+            stakes: CloseStakes(closesWindow: false, closesOtherWindows: 0, isRunning: title != nil),
+            panes: panes ?? [], floats: [])
     }
 
     private func refusal(

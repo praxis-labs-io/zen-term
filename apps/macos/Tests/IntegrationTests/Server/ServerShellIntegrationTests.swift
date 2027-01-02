@@ -1,12 +1,13 @@
 import AppKit
 import ServerTestSupport
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
 
-// A surface in a window attached to a zen-server terminal whose shell got ShellIntegrationLaunch's argv and env.
+// A surface in a window attached to a zen-server terminal whose shell got shellIntegrationLaunch's argv and env.
 @MainActor
 @Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerShellIntegrationTests: ServedSurfaceSuite {
@@ -21,9 +22,9 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
 
     private func runZsh() async throws -> ServerTerminal {
         let argv = ["/bin/zsh", "-il"]
-        let launch = ShellIntegrationLaunch(
+        let launch = shellIntegrationLaunch(
             argv: argv, on: .thisMac(reported: nil),
-            thisMac: ProcessInfo.processInfo.environment.merging(["ZDOTDIR": folder.path]) { $1 },
+            thisMachine: ProcessInfo.processInfo.environment.merging(["ZDOTDIR": folder.path]) { $1 },
             appBin: ShellIntegrationLaunch.executableDirectory)
         #expect(launch.shell == .zsh)
         return try await connection.run(

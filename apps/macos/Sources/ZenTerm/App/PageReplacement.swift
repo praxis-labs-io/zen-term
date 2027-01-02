@@ -15,21 +15,21 @@ struct PageReplacement {
     let container: SinglePaneContainer
     let request: ControlRequest
 
-    func refusal(reach: PageReach?, inCallersTab: Bool, stakes: () -> CloseStakes?) -> ControlError? {
+    func refusal(reach: PageReach?, inCallersTab: Bool, stakes: () -> ListedCloseStakes?) -> ControlError? {
         let caller = request.caller
-        let closing = stakes()
+        let closing = stakes()?.refusal(closing: container.name)
         let facts = PageReplacementFacts(
             container: container.place, held: Int64(held), holdsPage: owner != nil,
             opener: owner?.opener, caller: caller?.pane.map(Int64.init),
             callerIsRemote: caller?.terminal != nil, namesPane: request.args.pane != nil,
             reachRefuses: owner.map { reach?.refuses(.paneClose, pageOf: $0) == true } ?? false,
             inCallersTab: inCallersTab,
-            force: request.args.force == true, needsForce: closing?.needsForce == true)
+            force: request.args.force == true, needsForce: closing != nil)
         switch pageReplacementRefusal(facts: facts) {
         case nil:
             return nil
         case .programRuns:
-            return closing?.refusal(closing: container.name)
+            return closing
         case .refused(let code, let message):
             return ControlError(ControlErrorCode(rawValue: code) ?? .refused, message)
         }

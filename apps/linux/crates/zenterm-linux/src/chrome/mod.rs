@@ -2,6 +2,7 @@ mod blur_request;
 pub mod brand;
 pub mod chip;
 mod config_problems;
+pub mod confirm;
 pub mod css;
 mod desktop_blur;
 pub mod keycap;

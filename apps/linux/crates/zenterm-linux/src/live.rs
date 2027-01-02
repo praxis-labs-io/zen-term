@@ -1,5 +1,6 @@
 // The window that shows one live zenterm-server terminal, and the smoke run that proves one end to end.
 
+use crate::client_server;
 use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
 use std::cell::{Cell, RefCell};
@@ -292,10 +293,13 @@ pub fn run(options: Options) -> glib::ExitCode {
     };
     let started = match &options.attach {
         Some(_) => None,
-        None => match client.run(&RunRequest {
-            argv,
-            ..RunRequest::default()
-        }) {
+        None => match client_server::run(
+            &client,
+            &RunRequest {
+                argv,
+                ..RunRequest::default()
+            },
+        ) {
             Ok(terminal) => Some((terminal.address, terminal.pid)),
             Err(error) => {
                 eprintln!("starting a shell: {error}");

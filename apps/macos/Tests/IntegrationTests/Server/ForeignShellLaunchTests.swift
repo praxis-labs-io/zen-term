@@ -1,5 +1,6 @@
 import ServerKit
 import XCTest
+import ZenTermCore
 
 // nu and elvish are not installed here, so a stand-in under each name records how the launch script starts it.
 final class ForeignShellLaunchTests: XCTestCase {
@@ -55,7 +56,7 @@ final class ForeignShellLaunchTests: XCTestCase {
         let argv = PaneLaunchScript.argv(
             running: command ?? self.command, in: shellArgv, closesOnExit: closesOnExit, marksExit: true)
         let facts = MachineFacts(home: scratch.path, shell: nil, integration: integration ? resources.path : nil)
-        let launch = ShellIntegrationLaunch(argv: argv, on: facts, thisMac: nil, appBin: nil)
+        let launch = shellIntegrationLaunch(argv: argv, on: facts, thisMachine: nil, appBin: nil)
         var environment = ["HOME": scratch.path, "PATH": "/usr/bin:/bin"]
         environment["SHELL"] = account
         environment.merge(launch.environment) { $1 }
