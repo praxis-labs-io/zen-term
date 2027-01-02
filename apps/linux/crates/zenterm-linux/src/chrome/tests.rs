@@ -3,6 +3,7 @@ use super::{
     store::{LayoutStore, LocalStore, settings},
     terminals::{self, TerminalReports},
 };
+use crate::design_lint::sources;
 use crate::features::{
     nav_drag::dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
     panes::floats::{Ending, LineageKeys},
@@ -1205,12 +1206,9 @@ fn chrome_icons_are_bundled_lucide_strokes_and_no_system_icon_is_named() {
     }
     let quoted = concat!("-sym", "bolic\"");
     let mut named = Vec::new();
-    let features = fs::read_dir(root.join("src/features")).unwrap();
-    let folders = features.map(|entry| entry.unwrap().path());
-    let folders = folders.filter(|path| path.is_dir());
-    let folders = folders.chain([root.join("src/chrome")]);
-    for entry in folders.flat_map(|folder| fs::read_dir(folder).unwrap()) {
-        let source = fs::read_to_string(entry.unwrap().path()).unwrap();
+    let folders = ["src/chrome", "src/features"].map(|folder| root.join(folder));
+    for path in folders.iter().flat_map(|folder| sources(folder)) {
+        let source = fs::read_to_string(path).unwrap();
         for (at, _) in source.match_indices(quoted) {
             let start = source[..at].rfind('"').unwrap() + 1;
             named.push(source[start..at + quoted.len() - 1].to_string());
