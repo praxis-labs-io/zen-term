@@ -15,7 +15,7 @@ use std::rc::Rc;
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
-    notices::{NoticeVariant, notice_terminal_failed},
+    notices::notice_terminal_failed,
     panes::PaneSize,
     tokens::{IconBadgeSize, Spacing},
     tool_float::FloatPersistence,
@@ -303,10 +303,8 @@ impl Window {
         match settled {
             Settled::Stale => (),
             Settled::Opened(opened) => self.opened(*opened),
-            Settled::Refused(notice) if notice.variant == NoticeVariant::Warning => {
-                self.notices.tell_until_dismissed(notice);
-            }
             Settled::Refused(notice) => self.notices.tell(notice),
+            Settled::MissingProgram(notice) => _ = self.notices.tell_until_dismissed(notice),
         }
     }
 

@@ -141,6 +141,7 @@ pub enum Settled {
     Stale,
     Opened(Box<Opened>),
     Refused(Notice),
+    MissingProgram(Notice),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -288,14 +289,11 @@ impl ToolFloats {
         if installed == Some(false)
             && let Some(refusal) = missing_refusal(&float.command, &place.machine_name)
         {
-            return Settled::Refused(refusal);
+            return Settled::MissingProgram(refusal);
         }
         if float.requires_git_repo && repo == Repo::Outside {
-            let pinned = place
-                .machine
-                .is_none()
-                .then_some(float.dir.as_deref())
-                .flatten();
+            let here = place.machine.is_none();
+            let pinned = float.dir.as_deref().filter(|_| here);
             return Settled::Refused(git_refusal(&float.title, pinned));
         }
         let anchor = anchor(&float, cwd.as_deref(), &repo);

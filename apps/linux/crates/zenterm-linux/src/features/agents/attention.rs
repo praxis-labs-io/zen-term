@@ -158,14 +158,11 @@ impl AttentionTracker {
 
     // The last report of the agent whose command just ended in `pane`.
     fn ended(&mut self, pane: i64) -> Option<Report> {
-        let left = self.left.remove(&pane);
-        match self.agents.get_mut(&pane) {
-            Some(agent) => {
-                agent.ended = true;
-                Some(agent.report.clone())
-            }
-            None => left,
-        }
+        let Some(agent) = self.agents.get_mut(&pane) else {
+            return self.left.remove(&pane);
+        };
+        let running = !std::mem::replace(&mut agent.ended, true);
+        running.then(|| agent.report.clone())
     }
 
     // An agent that reports its state already said what it wants, so its notification only adds words.
@@ -402,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crash_stays_until_a_person_sees_it_whichever_of_its_end_and_its_clear_comes_first() {
+    fn a_crash_stays_until_it_is_seen_whether_its_end_or_its_clear_comes_first_and_is_told_once() {
         let ended = |code| {
             Update::surface(&Event::CommandFinished {
                 exit_code: Some(code),
@@ -420,12 +417,15 @@ mod tests {
             assert_eq!(tracker.see(1).signal, Some(Signal::Close(1)));
             assert_eq!(tracker.report(1), None);
         }
-        let mut tracker = AttentionTracker::default();
-        tracker.ingest(1, report(AgentState::Working), false);
-        for update in [ended(0), Update::Clear, ended(1)] {
-            tracker.ingest(1, update, false);
+        let uncleared = vec![ended(0), ended(1)];
+        for updates in [vec![ended(0), Update::Clear, ended(1)], uncleared] {
+            let mut tracker = AttentionTracker::default();
+            tracker.ingest(1, report(AgentState::Working), false);
+            for update in updates {
+                assert_eq!(tracker.ingest(1, update, false).signal, None);
+            }
+            assert_ne!(tracker.shown(1), AgentState::Error);
         }
-        assert_eq!(tracker.report(1), None);
     }
 
     #[test]

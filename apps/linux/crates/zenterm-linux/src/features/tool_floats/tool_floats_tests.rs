@@ -249,7 +249,7 @@ fn a_missing_program_is_named_by_its_file_before_any_repository_refusal() {
     let refused = floats.settle(probe.generation, Repo::Outside, Some(false), 1, &mut mint);
     assert_eq!(
         refused,
-        Settled::Refused(Notice {
+        Settled::MissingProgram(Notice {
             variant: NoticeVariant::Warning,
             title: "lazygit Isn't on air".into(),
             message: "Install it on air to use it in this workspace.".into(),
