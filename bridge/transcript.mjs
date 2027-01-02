@@ -1,6 +1,6 @@
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { machineOf } from "./model.mjs";
+import { machineOf } from "./addresses.mjs";
 import { createRemoteLook } from "./remote-transcript.mjs";
 
 const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;

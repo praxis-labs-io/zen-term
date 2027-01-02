@@ -1,3 +1,4 @@
+import { addressHere, machineOf } from "./addresses.mjs";
 import { programIcon } from "./program-icons.mjs";
 import { withoutReordering } from "./screen-text.mjs";
 import { isTerminal, isWorkspace } from "./server-records.mjs";
@@ -44,7 +45,7 @@ function changes(type, data, before, now) {
     case "foreground":
       return { foreground: data };
     case "status":
-      return { ...data, status_ms: data?.status?.state === before.status?.state ? before.status_ms : now };
+      return { ...data, status_ms: wordOf({ ...before, ...data }) === wordOf(before) ? before.status_ms : now };
     case "lost":
       return { ...data, pid: null, foreground: null };
     case "finished":
@@ -79,6 +80,8 @@ const STOPPED_EXITS = new Set([130, 143]);
 const MOST_ABOVE = 32;
 const ASKED_TO_STOP = new Set([1, 2, 15]);
 const STATES = new Set(["blocked", "error", "done", "working", "unknown", "idle"]);
+// What Claude Code says once it has answered and only commands it left are running.
+const COMMANDS_LEFT = /^\d+ (?:shell|monitor)s?(?:, \d+ (?:shell|monitor)s?)* still running$/;
 // Where Escape was seen to turn a prompt down and leave the agent ready for a message.
 const REPLIES = { app: "claude-code", kinds: ["permission", "question"] };
 
@@ -188,7 +191,17 @@ export const UNSEEN = "zen.turn-unseen";
 export function reportedState(terminal) {
   if (kindOf(terminal) !== "agent") return null;
   if (blockedStatus(terminal)) return "blocked";
-  return STATES.has(terminal.status?.state) ? terminal.status.state : "unknown";
+  return STATES.has(wordOf(terminal)) ? wordOf(terminal) : "unknown";
+}
+
+// The report's word, but `done` for an agent that has answered the person.
+function wordOf(terminal) {
+  return isTurnOver(terminal) ? "done" : terminal.status?.state;
+}
+
+/** The core's `agents::is_turn_over`. An agent with a parent answers that agent, so it is at work until it stops. */
+export function isTurnOver({ status, parent }) {
+  return status?.state === "working" && status.app === "claude-code" && !parent && COMMANDS_LEFT.test(status.msg);
 }
 
 /** The report an answer would go to: the terminal's own, else a blocked child record's, a question last. */
@@ -201,19 +214,6 @@ export function blockedStatus({ status, records = {} }) {
 /** Whether a blocked agent can be answered with text: Escape first, then a message. */
 export function takesReply({ status }) {
   return status?.state === "blocked" && status.app === REPLIES.app && REPLIES.kinds.includes(status.kind);
-}
-
-/** The machine in a terminal's address, or null for one on this Mac. */
-export function machineOf(address) {
-  return address.includes("/") ? address.slice(0, address.indexOf("/")) : null;
-}
-
-// A server names a parent on another machine by that machine's ID, and its own rows by the machine's name.
-function addressHere(address, names) {
-  const machine = address && machineOf(address);
-  if (!names.has(machine)) return address;
-  const terminal = address.slice(machine.length + 1);
-  return names.get(machine) ? `${names.get(machine)}/${terminal}` : terminal;
 }
 
 function lastPathPart(path) {
