@@ -128,6 +128,10 @@ lint_rust_format() {
         echo "  skipped: mise has no Rust here. Install it with: mise install rust"
         return 0
     }
+    mise exec rust -- cargo fmt --version >/dev/null 2>&1 || {
+        echo "✗ rustfmt is missing: install it with: mise exec rust -- rustup component add rustfmt" >&2
+        return 1
+    }
     local failed=0 manifest
     for manifest in core/Cargo.toml apps/linux/Cargo.toml; do
         mise exec rust -- cargo fmt --manifest-path "$manifest" --all --check || {
