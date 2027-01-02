@@ -1,11 +1,12 @@
 import AppKit
 import ServerKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import TerminalKit
 
-// Holds ShellIntegrationLaunch to the argv and environment libghostty gives a stand-in for each shell.
+// Holds shellIntegrationLaunch to the argv and environment libghostty gives a stand-in for each shell.
 @MainActor
 @Suite(
     .leakChecked,
@@ -76,14 +77,14 @@ final class ShellIntegrationParityTests: SurfaceHostSuite {
     }
 
     private func expectParity(
-        _ shell: String, _ arguments: [String], expecting expected: ShellIntegrationLaunch.Shell?,
+        _ shell: String, _ arguments: [String], expecting expected: IntegratedShell?,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
         let inherited = ProcessInfo.processInfo.environment
         let started = try await startInSurface(shell, arguments)
         let path = folder.appendingPathComponent(shell).path
-        let built = ShellIntegrationLaunch(
-            argv: [path] + arguments, on: .thisMac(reported: nil), thisMac: inherited,
+        let built = shellIntegrationLaunch(
+            argv: [path] + arguments, on: .thisMac(reported: nil), thisMachine: inherited,
             appBin: ShellIntegrationLaunch.executableDirectory)
         let label = "\(shell) \(arguments)"
 

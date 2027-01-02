@@ -1,6 +1,7 @@
 import AppKit
 import ServerTestSupport
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ServerKit

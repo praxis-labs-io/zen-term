@@ -1127,6 +1127,26 @@
       "linux": {}
     },
     {
+      "ticket": "ZEN-1708",
+      "rule": "The arguments and environment that start a shell with Ghostty's shell integration, and the shell a server starts for a run that names none",
+      "core": "shells",
+      "state": "moved",
+      "mac": {
+        "cli/Sources/ServerKit/ShellIntegrationLaunch.swift": [
+          "ShellIntegrationLaunch",
+          "reexec"
+        ],
+        "cli/Sources/ServerKit/MachineFacts.swift": [
+          "MachineFacts"
+        ],
+        "cli/Sources/ServerKit/PaneLaunchScript.swift": [
+          "shellWord",
+          "singleQuoted"
+        ]
+      },
+      "linux": {}
+    },
+    {
       "ticket": null,
       "rule": "The bridge's copy of whether an agent that reports working has answered the person",
       "core": "agents",

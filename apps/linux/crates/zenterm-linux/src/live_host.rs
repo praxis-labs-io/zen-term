@@ -3,7 +3,7 @@
 use crate::chrome::state::{Machine, Shell};
 use crate::chrome::store::{self, LayoutStore, LocalStore};
 use crate::chrome::{Window, terminals};
-use crate::client_server::ClientServer;
+use crate::client_server::{self, ClientServer};
 use crate::control::{
     self, GtkMain, Listener, Stage,
     handler::{Handler, Tokens, pane_run},
@@ -359,7 +359,7 @@ impl Inner {
         let folder = cwd.clone();
         let request = pane_run(&self.socket, token, cwd, &keys.0, &keys.1, vec![], on);
         let client = self.client.clone();
-        std::thread::spawn(move || match client.run(&request) {
+        std::thread::spawn(move || match client_server::run(&client, &request) {
             Ok(started) => on_gtk(move |inner| inner.started(id, token, started.address)),
             Err(e) => {
                 eprintln!("pane {id}: its shell did not start: {e}");

@@ -58,6 +58,9 @@ pub struct RunRequest {
     /// The grid the program starts with, before any viewer attaches.
     pub size: Option<Grid>,
     pub keep: bool,
+    /// The argv a kept terminal comes back with once its program is lost, with this request's `env`. `None` brings back
+    /// the server machine's own shell.
+    pub restart_shell: Option<Vec<String>>,
     /// The added machine whose server runs it. `None` runs it on this server.
     pub on: Option<String>,
 }
@@ -517,6 +520,9 @@ impl ServerClient {
             if let Some(value) = value {
                 params.insert(key.to_string(), json!(value));
             }
+        }
+        if let Some(shell) = &request.restart_shell {
+            params.insert("restart_shell".to_string(), json!(shell));
         }
         if let Some(size) = request.size {
             let size = json!({"cols": size.columns, "rows": size.rows});

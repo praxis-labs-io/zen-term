@@ -2,6 +2,7 @@ import Foundation
 import PageKit
 import ServerKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm

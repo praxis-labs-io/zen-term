@@ -3,6 +3,7 @@ import LayoutKit
 import ServerKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm

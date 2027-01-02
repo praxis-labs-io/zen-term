@@ -26,7 +26,7 @@
 - **A tool float is the exception. It ends with the app and with the last window.** Scratch is kept for its tab.
 - **Quit and End Programs kills each terminal.** Stopping the server would bring them back at its next start.
 - **A kept terminal comes back after a reboot or crash.** A program that exited by itself doesn't. A `zen pane run` job that closes on exit isn't kept.
-- **The server adds no shell integration.** `ShellIntegrationLaunch` does, for the shell and system of the machine it runs on. macOS's own bash is too old for it and runs plain.
+- **The server adds no shell integration.** The core's `shell_integration_launch` does, for the shell and system of the machine it runs on. macOS's own bash is too old for it and runs plain.
 - **A pane on another machine gets none of this Mac's socket variables.** They would name the wrong app.
 - **Attach at the pane's real size.** The server paints hard line breaks, so a wrong size splits long lines for good.
 - **The pane tells the server its colors,** so the server can answer a program's question with no pane open.

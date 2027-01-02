@@ -1,6 +1,7 @@
 import AppLog
 import Foundation
 import ServerKit
+import ZenTermCore
 
 /// The app's one connection to zen-server, and the surfaces that show its terminals. Main thread only.
 @MainActor
@@ -740,8 +741,8 @@ public final class TerminalServer {
         thisMac: [String: String]?
     ) -> TerminalRunRequest {
         let argv = [command] + config.args
-        let launch = ShellIntegrationLaunch(
-            argv: argv, on: machine, thisMac: thisMac, appBin: ShellIntegrationLaunch.executableDirectory)
+        let launch = shellIntegrationLaunch(
+            argv: argv, on: machine, thisMachine: thisMac, appBin: ShellIntegrationLaunch.executableDirectory)
         let environment = launch.environment.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,

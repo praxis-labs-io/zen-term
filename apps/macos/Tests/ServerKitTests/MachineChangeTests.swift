@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 import os
 
