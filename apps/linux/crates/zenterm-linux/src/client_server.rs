@@ -2,6 +2,7 @@
 
 use crate::control::{floats::ParentFailure, handler::Server};
 use serde_json::Value;
+use std::path::Path;
 use zenterm_core::shells::{MachineFacts, shell_integration_launch};
 use zenterm_server_client::{RunRequest, ServerClient, ServerError, Terminal};
 
@@ -13,11 +14,15 @@ pub fn run(client: &ServerClient, request: &RunRequest) -> Result<Terminal, Serv
 }
 
 fn machine_facts(client: &ServerClient, machine: Option<&str>) -> MachineFacts {
+    let ask = |method| {
+        client
+            .call(method, serde_json::json!({}))
+            .unwrap_or_default()
+    };
     let reported = match machine {
-        None => client.hello(),
+        None => ask("server.status"),
         Some(machine) => {
-            let listed = client.call("machine.list", serde_json::json!({}));
-            let listed = listed.unwrap_or_default()["machines"].take();
+            let listed = ask("machine.list")["machines"].take();
             let mut machines = listed.as_array().into_iter().flatten();
             let found = machines.find(|entry| entry["id"] == machine);
             found.cloned().unwrap_or_default()
@@ -28,12 +33,13 @@ fn machine_facts(client: &ServerClient, machine: Option<&str>) -> MachineFacts {
 
 fn integrated(request: &RunRequest, facts: &MachineFacts) -> RunRequest {
     let mut request = request.clone();
-    let shell = facts.default_shell().filter(|_| request.argv.is_empty());
+    let here = request.on.is_none();
+    let shell = facts.default_shell();
+    let shell = shell.filter(|shell| request.argv.is_empty() && !(here && is_missing(&shell[0])));
     let launch = shell.map(|shell| {
         let variables = std::env::vars_os()
             .filter_map(|(key, value)| key.into_string().ok().zip(value.into_string().ok()));
-        let this_machine = request.on.is_none().then(|| variables.collect());
-        shell_integration_launch(&shell, facts, this_machine, None)
+        shell_integration_launch(&shell, facts, here.then(|| variables.collect()), None)
     });
     if let Some(launch) = launch.filter(|launch| launch.shell.is_some()) {
         for (key, value) in launch.environment {
@@ -43,6 +49,11 @@ fn integrated(request: &RunRequest, facts: &MachineFacts) -> RunRequest {
         request.argv = launch.argv;
     }
     request
+}
+
+// The launch of a missing bash would start `sh` and end like an exit, where the server alone reports the failure.
+fn is_missing(program: &str) -> bool {
+    program.contains('/') && !Path::new(program).exists()
 }
 
 pub struct ClientServer(pub ServerClient);
@@ -179,10 +190,12 @@ mod tests {
         for unmarked in [facts(None), MachineFacts::default()] {
             assert_eq!(integrated(&shell(None), &unmarked), shell(None));
         }
-        let unknown = MachineFacts {
-            shell: Some(vec!["/bin/ksh".into()]),
-            ..scripts
-        };
-        assert_eq!(integrated(&shell(None), &unknown), shell(None));
+        for program in ["/bin/ksh", "/nowhere/bash"] {
+            let other = MachineFacts {
+                shell: Some(vec![program.into()]),
+                ..scripts.clone()
+            };
+            assert_eq!(integrated(&shell(None), &other), shell(None));
+        }
     }
 }
