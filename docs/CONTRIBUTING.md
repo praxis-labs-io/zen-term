@@ -64,7 +64,7 @@ Linux input, and a skipped check counts as passed. `Bridge` runs the bridge's te
 `iPhone app` builds the app when a change touches `bridge/`, `apps/ios` or a file of the
 Mac app's they read. `Bridge` also runs for `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and
 `bin/tests/phone-bridge.mjs`. Both are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
-Pull requests that change only docs,
+Pull requests that change only docs, `planning/`,
 skills, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. The two test jobs run on separate
@@ -78,7 +78,7 @@ samples and stops a test that prints nothing for 3 minutes, records the machine'
 processes beside each of those samples, and names the test a crashed
 test process was running, with its crash report in the test-log artifact. CI
 turns off XCTest's in-process symbolication, so a test
-that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
+that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from the `Sources` or `Tests` of `apps/macos` and `cli`, including one an
 incremental build does not print again. Both enforce the test limits below.
 
 The Linux zen CI job compiles static aarch64 and x86_64 binaries on pushes to main
@@ -91,7 +91,7 @@ musl targets and links it into each `zen`.
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, script tests, then build, `bin/check-warnings`, test and `bin/check-test-times` |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `apps/macos/Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`. It also greps `docs/` and `README.md` for the copy rules |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over the `Sources` and `Tests` of `apps/macos` and `cli`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `apps/macos/Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`. It also greps `docs/`, `planning/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
@@ -101,7 +101,7 @@ musl targets and links it into each `zen`.
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc. It builds the Linux `zen` too, so it needs the pinned swift.org toolchain and static Linux SDK |
-| `bin/red-proof <filter> [paths]` | proves a test can fail: puts back the merge base's copy of the changed `Sources` files or the paths named, builds, and fails unless the filter fails. Commit first |
+| `bin/red-proof <filter> [paths]` | proves a test can fail: puts back the merge base's copy of the changed files in `apps/macos/Sources` and `cli/Sources`, or the paths named, builds, and fails unless the filter fails. Commit first |
 | `bin/wait-ci [pr [sha]]` | waits until the pull request's head is the commit named, or your `HEAD` when you name no pull request, then on its required checks. Exits 0 on green or merged, 1 on a failed check, a draft or no CI run, 2 on a conflict |
 
 Green means lint, build, no compiler warnings, passing tests and passing time limits. Lint fails CI on its own. `bin/lint` runs the
@@ -117,8 +117,8 @@ renaming a file, run `bin/lint --move <old path> <new path>`.
 
 `bin/run` and `bin/check` point git at `.githooks`, unless you set
 `core.hooksPath` yourself. Its pre-commit hook runs `bin/check-rule-ownership` when files under `apps/linux/`,
-`core/` or `Sources/` are staged, and `bin/lint` on the staged Swift files under
-`Sources` and `Tests`.
+`core/`, `apps/macos/Sources/` or `cli/Sources/` are staged, and `bin/lint` on the staged Swift files of
+`apps/macos` and `cli`.
 
 Stop a `bin/run` build by its exact binary: `pgrep -f '\.build/.*/ZenTerm$'`, and
 check it matched one process before you kill it. A looser pattern like
@@ -135,22 +135,37 @@ update-signing credentials, so it stops at its preflight anywhere else.
 ## Layout
 
 ```
-Sources/
-  TerminalKit/   the TerminalSurface seam and the libghostty backend
-  ZenTerm/       the chrome: panes, tabs, drawers, floats, settings, themes
-  ZenTermMain/   the app's executable, which starts the chrome
-  PaneKit/       the pane tree and spatial navigation
-  TabKit/        the tab list
-  LayoutKit/     the layout document's schema
-  WorktreeKit/   git, worktrees and their carry, shared by the chrome and zen
-  AppLog/        the logging facade
-  ControlProtocol/  the control socket's wire types
-  ServerKit/     the zen-server client and the pane launch script
-  AgentSetup/    the zen skills, agent integrations and their installers
-  zen/           the control CLI
-apps/ios/        the iPhone app, an Xcode project with its own README
-bridge/          what the phone apps connect to, a Node.js program with its own README
+apps/macos/        the Mac app
+  Sources/
+    TerminalKit/   the TerminalSurface seam and the libghostty backend
+    PageKit/       the web page seam and the WebKit backend
+    ZenTerm/       the chrome: panes, tabs, drawers, floats, settings, themes
+    ZenTermMain/   the app's executable, which starts the chrome
+    PaneKit/       the pane tree and spatial navigation
+    TabKit/        the tab list
+  Tests/           their tests, and ServerKitTests, which also tests TerminalKit
+  icon/            the app icon, the DMG background and the scripts that draw them
+apps/linux/        the Linux app, a Cargo workspace
+apps/ios/          the iPhone app, an Xcode project with its own README
+cli/               zen, and the Swift it shares with the Mac app
+  Sources/
+    zen/           the control CLI
+    AgentSetup/    the zen skills, agent integrations and their installers
+    ControlProtocol/  the control socket's wire types
+    LayoutKit/     the layout document's schema
+    ServerKit/     the zen-server client and the pane launch script
+    WorktreeKit/   git, worktrees and their carry
+    AppLog/        the logging facade
+    Digests/       SHA-256 on macOS and Linux
+  Tests/           their tests, and ZenTermCoreTests, which tests core's Swift bindings
+core/              the Rust crate the apps share, and its Swift bindings
+bridge/            what the phone apps connect to, a Node.js program with its own README
+bin/               every build, check and release script
+docs/              how ZenTerm works and is used
+planning/          specs, ideas, product decisions and dated reports
 ```
+
+`Package.swift` stays at the root and names each target's folder.
 
 ## Boundaries
 
@@ -197,7 +212,7 @@ Keep live windows, WebKit, terminal surfaces, servers, and event polling in
 Use one or two smoke tests per external contract.
 
 **Inject dependencies through initializers.**
-`bin/lint` rejects new `ForTesting` identifiers in `Sources/`, new calls to `ForTesting` hooks in `Tests/`, new `Process()` launches, AppKit view layout, `.subviews` walks, or `MountedTab` mounts in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
+`bin/lint` rejects new `ForTesting` identifiers in `apps/macos/Sources/` and `cli/Sources/`, new calls to `ForTesting` hooks in `apps/macos/Tests/` and `cli/Tests/`, new `Process()` launches, AppKit view layout, `.subviews` walks, or `MountedTab` mounts in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
 
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier
@@ -264,7 +279,7 @@ Any word a person outside the project reads follows these rules: in-app strings,
 config reference, the README, release notes.
 
 `bin/lint` rejects an em dash, a hype word and a confirmation that asks whether the person
-is sure, in a Swift string and in `docs/` and the README. The rules it cannot check: no
+is sure, in a Swift string and in `docs/`, `planning/` and the README. The rules it cannot check: no
 adverbs. A confirmation states the consequence. Buttons, titles, headings, menu items,
 palette commands and state words take Title Case; messages, field captions, tooltips and placeholders take
 sentence case. Copy never hardcodes a rebindable shortcut: read it from the keymap.
@@ -276,7 +291,7 @@ true right now. If your change makes one wrong, the change fixes it. They hold o
 load-bearing now: no history, rejected designs, or measurements. The why of a change goes in
 the pull request.
 
-The other folders are not descriptions of the app today. `planning/specs/` holds plans for work in
+Nothing in `planning/` describes the app today. `planning/specs/` holds plans for work in
 flight, `planning/ideas/` holds concepts with nothing scheduled, `planning/product/` holds product
 direction, and `planning/research/` and `planning/evals/` hold dated reports.
 

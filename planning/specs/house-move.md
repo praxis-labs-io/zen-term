@@ -56,6 +56,8 @@ bin/          stays
 
 **`zen` lives in `cli/`, not `core/`.** The core holds rules and runs nothing. `zen` is a program: it opens sockets, starts things and prints. It calls the core the way an app does. It shares `ControlProtocol`, `ServerKit`, `LayoutKit`, `WorktreeKit`, `AgentSetup`, `AppLog` and `Digests` with the Mac app, and builds for Linux.
 
+**Two test folders go to `apps/macos/Tests` though `cli`'s code or tests use them.** `ServerKitTests` also tests `TerminalServer`, `ServerTerminalLink` and `MachineRenames`, which are in `TerminalKit`. `ZenTermTestSupport` checks for leaked terminal surfaces, so it needs `TerminalKit`, and the tests in `cli` link `TerminalKit` through it.
+
 **The Mac app's `Core` folder becomes `Services`,** so core means one thing. The name changes in this step, with the move.
 
 **What stays put.** `Package.swift` stays at the root, because Swift requires its targets to sit below it. `docs/config` and `docs/release-notes` stay, because the website and the tests read them there.

@@ -129,7 +129,8 @@ Three details in that script are load-bearing and cost a wrong document if chang
 - **Every fetch is pinned to the release tag**, not `main`. The notices have to match
   the binary that shipped, and a reference read off `main` documents config nobody is
   running yet.
-- **The notices come from `apps/macos/Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`.** The
+- **The notices come from `apps/macos/Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`,** or from
+  `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` at v2.3.0 and older tags. The
   lowercase `docs/third-party-notices.md` beside it is a maintainer re-probe procedure
   about something else. raw.githubusercontent is case-sensitive, so pointing at the
   lowercase path publishes the wrong document as the app's license disclosure. APFS is

@@ -115,7 +115,7 @@ something new and it needs an OFL/MIT notice.
 ## 4. Bundled resources: list the files
 
 Symbols and sfnt headers both miss these, so the probe is a directory listing. Start from the
-declared resource roots, because a glob over `Sources` is what lets a new one hide:
+declared resource roots, because a glob over the two `Sources` folders is what lets a new one hide:
 
 ```sh
 grep -n 'copy(' Package.swift   # the authority; add any root missing below
