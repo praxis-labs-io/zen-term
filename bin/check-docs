@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# Fails when a guide is too long, a doc names a missing file or a ticket, has no link or sits in no listed folder, or an
+# idea does not say why it stopped. bin/lint runs it on a whole-tree run, beside the copy rules for the same docs.
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(ROOT, "bin", "lib"))
+from repo_files import repo_files  # noqa: E402
+
+GUIDE = "AGENTS.md"
+ROOT_LIMIT, PART_LIMIT = 1000, 600
+# ROADMAP.md is named before it exists, so a doc may name it and it may land at the root.
+ROOT_DOCS = {GUIDE, "README.md", "ROADMAP.md", "SECURITY.md"}
+# License notices, page recipes, test fixtures, and what an agent or GitHub reads rather than a person.
+NOT_DOCS = re.compile(r"^\.|NOTICE|/RECIPE\.md$|fixtures/|^cli/Sources/AgentSetup/")
+IDEAS = "planning/ideas"
+NAMES_OTHER_TIMES = ("planning/specs", IDEAS, "planning/evals", "docs/release-notes")
+LISTED_BY_FOLDER = NAMES_OTHER_TIMES + ("planning/product", "planning/research")
+
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+URL = re.compile(r"\w+://\S+")
+WORD = re.compile(r"[^\s`'\"()\[\]|,;:#=]+")
+PLACEHOLDER = re.compile(r"[<>*{}$]|X\.Y|YYYY")
+BARE_FILE = re.compile(r"[\w.+-]+\.(?:swift|rs|mjs|md)")
+TICKET = re.compile(r"\bZEN-\d+")
+LISTED_FOLDER = re.compile(r"`([^`]+)/`")
+STATUS = re.compile(r"\*\*[^*]*\b\d{4}-\d{2}-\d{2}\b")
+REASON = re.compile(r"^\*\*Why it stopped:\*\*(?: *\S|\n+- \S)", re.MULTILINE)
+
+
+def folder_of(path):
+    return path.rpartition("/")[0]
+
+
+def relative_links(path, text):
+    """Yields each file or folder that text links to, as a path from the root, with the link as written."""
+    for target in LINK.findall(text):
+        if not re.match(r"\w+:|#", target):
+            yield os.path.normpath(os.path.join(folder_of(path), target.partition("#")[0])), target
+
+
+def ignored(paths):
+    """Returns those of paths that git ignores, which a build makes."""
+    found = subprocess.run(
+        ["git", "-C", ROOT, "check-ignore", "--stdin"], input="\n".join(paths), capture_output=True, text=True,
+    )
+    return set(found.stdout.splitlines())
+
+
+class Docs:
+    def __init__(self, files):
+        self.files = set(files)
+        self.folders = {"/".join(path.split("/")[:depth]) for path in files for depth in range(1, path.count("/") + 1)}
+        self.file_names = {path.rpartition("/")[2] for path in files} | ROOT_DOCS
+        self.text = {}
+        for path in files:
+            if path.endswith(".md") and not NOT_DOCS.search(path):
+                with open(os.path.join(ROOT, path), encoding="utf-8") as handle:
+                    self.text[path] = handle.read()
+        parts, _, kinds = self.text[GUIDE].partition("\n## The docs\n")
+        self.part_folders, self.doc_folders = (self.first_column(tables) for tables in (parts, kinds))
+
+    @staticmethod
+    def first_column(tables):
+        rows = [line.split("|")[1] for line in tables.splitlines() if line.startswith("|")]
+        return {folder for row in rows for folder in LISTED_FOLDER.findall(row)}
+
+    def outside(self, *folders):
+        return [path for path in self.text if folder_of(path) not in folders]
+
+    def size(self):
+        for path, text in self.text.items():
+            if os.path.basename(path) == GUIDE:
+                words, limit = len(text.split()), ROOT_LIMIT if path == GUIDE else PART_LIMIT
+                if words > limit:
+                    home = "the guide of the part it is about" if path == GUIDE else "that part's docs/ folder"
+                    yield "{} has {} words and its limit is {}: move detail to {}.".format(path, words, limit, home)
+
+    def names(self):
+        missing = []
+        for path in self.outside(*NAMES_OTHER_TIMES):
+            text = self.text[path]
+            missing += [
+                (path, link) for target, link in relative_links(path, text)
+                if target not in self.files | self.folders and target not in ROOT_DOCS
+            ]
+            for word in WORD.findall(URL.sub("", LINK.sub("", text))):
+                word = word.rstrip("./")
+                if PLACEHOLDER.search(word) or word.startswith("vendor/"):
+                    continue
+                if "/" in word and word.partition("/")[0] in self.folders:
+                    if word not in self.files | self.folders:
+                        missing.append((path, word))
+                elif BARE_FILE.fullmatch(word) and word not in self.file_names:
+                    missing.append((path, word))
+        made = ignored([name for _, name in missing]) if missing else set()
+        for path, name in missing:
+            if name not in made:
+                yield "{} names {}, which does not exist: name the file that replaced it, or link to it if it is in another repo.".format(path, name)
+
+    def index(self):
+        linked = {
+            guide: {target for target, _ in relative_links(guide, text)}
+            for guide, text in self.text.items() if os.path.basename(guide) == GUIDE
+        }
+        for path in self.outside("", *LISTED_BY_FOLDER):
+            part = folder_of(path)
+            while part and (part + "/" + GUIDE not in linked or part + "/" + GUIDE == path):
+                part = folder_of(part)
+            if part and path not in linked[part + "/" + GUIDE]:
+                yield "{} has no link from the guide that owns it: add one to {}.".format(path, part + "/" + GUIDE)
+            elif not any(path in links for links in linked.values()):
+                yield "{} has no link from any guide: add one to AGENTS.md, or to the guide of the part it is about.".format(path)
+
+    def place(self):
+        for path in self.text:
+            folder, _, name = path.rpartition("/")
+            if not folder:
+                listed = name in ROOT_DOCS
+            else:
+                listed = folder in self.doc_folders or (folder in self.part_folders and name in (GUIDE, "README.md"))
+            if not listed:
+                yield "{} is in no folder that AGENTS.md lists for docs: move it to the one that holds its kind.".format(path)
+
+    def ideas(self):
+        for path, text in self.text.items():
+            if folder_of(path) == IDEAS:
+                opening = text.partition("\n## ")[0]
+                if not STATUS.match(opening.partition("\n\n")[2]):
+                    yield "{} does not open with its status and date: start it with a line such as **Parked on 2027-01-31.**".format(path)
+                if not REASON.search(opening):
+                    yield "{} does not say why it stopped: add a **Why it stopped:** line before its first section.".format(path)
+
+    def tickets(self):
+        for path, text in self.text.items():
+            if not path.startswith("planning/"):
+                for ticket in sorted(set(TICKET.findall(text))):
+                    yield "{} names {}, which its readers cannot open: say here what the ticket says, and drop the number.".format(path, ticket)
+
+
+def main():
+    docs = Docs(repo_files(ROOT))
+    problems = [
+        problem for check in (docs.size, docs.names, docs.index, docs.place, docs.ideas, docs.tickets) for problem in check()
+    ]
+    for problem in problems:
+        print("✗ " + problem, file=sys.stderr)
+    return 1 if problems else 0
+
+
+sys.exit(main())

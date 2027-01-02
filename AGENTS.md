@@ -65,6 +65,7 @@ Look in `core/` before you write a rule. It may be there.
 | `docs/release-notes/` | one file per version. Never edit a shipped one |
 | `docs/images/` | the README's screenshots |
 | `apps/macos/docs/`, `apps/linux/docs/`, `cli/docs/`, `core/docs/` | how that part works, and its traps |
+| `planning/` | [how we work](planning/how-we-work.md) |
 | `planning/specs/` | one spec per piece of work, deleted when it ships |
 | `planning/ideas/` | ideas with nothing scheduled: status, date, why each stopped and what would restart it |
 | `planning/product/` | who ZenTerm is for, and how to describe it |

@@ -31,4 +31,4 @@ Tested on AMD and Intel graphics, at 1x, 1.5x, 1.6x and 2x. Not tested on NVIDIA
 
 ## Working with a Mac
 
-- **A Linux machine can have two servers installed:** the app's and the one a Mac puts there. The app's wins. A Mac that finds it says to update ZenTerm on that machine, and installs nothing. `host_app.rs` in `zen-server` decides which is which, by folder.
+- **A Linux machine can have two servers installed:** the app's and the one a Mac puts there. The app's wins. A Mac that finds it says to update ZenTerm on that machine, and installs nothing. [`host_app.rs`](https://github.com/praxis-labs-io/zen-server/blob/main/crates/herdr-core/src/host_app.rs) in `zen-server` decides which is which, by folder.

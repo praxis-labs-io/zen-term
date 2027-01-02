@@ -38,6 +38,7 @@ const tree = {
   'bin/oversized-types.txt': 'threshold 1\napps/macos/Sources/ZenTerm/Big.swift\n',
   'bin/check-integration-test-counts': '#!/bin/sh\n',
   'bin/check-rule-ownership': '#!/bin/sh\n',
+  'bin/check-docs': '#!/bin/sh\n',
   'apps/macos/Sources/ZenTerm/Big.swift': 'final class Big {\n}\n',
   'apps/macos/Tests/ZenTermTests/BigTests.swift': 'struct BigTests {}\n',
   [processIcon]: 'enum ProcessIcon {}\n',
