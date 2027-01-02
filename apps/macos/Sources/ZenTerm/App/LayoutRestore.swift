@@ -6,6 +6,8 @@ import ServerKit
 import TerminalKit
 import WorktreeKit
 
+import func ZenTermCore.pagesClosingWith
+
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
 nonisolated struct LayoutRestore {
     struct Window {
@@ -311,7 +313,7 @@ nonisolated struct LayoutRestore {
     ) -> Survivors {
         func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool {
             guard terminal.page != nil else { return terminal.terminal.map(ended.contains) ?? false }
-            return terminal.pageRecord().closes(whenEnded: parents)
+            return !pagesClosingWith(ended: Array(parents), pages: [terminal.pageRecord().openedPage(0)]).isEmpty
         }
         var survivors = Survivors(workspace: workspace)
         survivors.workspace.tabs = []

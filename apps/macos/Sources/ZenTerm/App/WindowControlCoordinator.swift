@@ -14,6 +14,8 @@ import struct ZenTermCore.LineagePane
 import func ZenTermCore.agentAtOrAbove
 import func ZenTermCore.floatsLosingClosedAgents
 import func ZenTermCore.floatsOutlivingExitedAgents
+import func ZenTermCore.pagesClosingWith
+import func ZenTermCore.parentsClosingPages
 
 @MainActor
 final class WindowControlCoordinator {
@@ -426,12 +428,12 @@ final class WindowControlCoordinator {
     }
 
     static func closingPages(ofEnded parents: Set<String>, pages: [PaneHandle]) -> [Int] {
-        pages.filter { $0.record.closes(whenEnded: parents) }.map(\.token)
+        pagesClosingWith(ended: Array(parents), pages: pages.map { $0.record.openedPage($0.token) }).map(Int.init)
     }
 
     // The terminals whose ending closes a page here, by persistent address.
     var pageParents: Set<String> {
-        Set(pages().filter { !$0.page.record.outlivesParent }.compactMap(\.page.record.parentAddress))
+        Set(parentsClosingPages(pages: pages().map { $0.page.record.openedPage($0.page.token) }))
     }
 
     // Async: an ending can land mid-rebuild of the canvas its pane left, which may hold the page too.

@@ -116,9 +116,7 @@ impl Recording {
             });
         }
     }
-}
 
-impl Recording {
     // Shows `shown` in the shell and answers the panes that left it, or `None` when an edit of the window's is
     // newer. A machine removed, or with an unreadable document, hides what the window has of it.
     fn take(&mut self, shell: &mut Shell, shown: Shown) -> Option<Vec<i64>> {
@@ -326,6 +324,7 @@ impl Inner {
             self.held.borrow_mut().remove(&id);
         }
         ui.refresh();
+        self.control.check_page_parents();
     }
 
     fn list_machines(self: &Rc<Self>, machines: Vec<Listed>) {
@@ -339,6 +338,7 @@ impl Inner {
         };
         shell.list_machines(machines);
         drop(shell);
+        self.control.check_page_parents();
         if !ui.renaming() {
             ui.refresh();
         }
@@ -530,9 +530,7 @@ impl LiveHost {
             _ => (),
         }
     }
-}
 
-impl LiveHost {
     fn tool_events(&self, pane: i64) -> impl Fn(HostEvent) + 'static {
         let inner = Rc::downgrade(&self.0);
         move |event| match event {
@@ -1203,6 +1201,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         let facts = terminals::read(&event, &mut seen);
         if !facts.is_empty() {
             on_gtk(move |inner| {
+                inner.control.close_pages_after(&facts);
                 if let Some(ui) = inner.window() {
                     ui.server_facts(facts)
                 }

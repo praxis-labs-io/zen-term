@@ -1,22 +1,27 @@
-// What a close ends in this window, as the core's close rules read it, for `zen` and for a person.
+// What a close ends in this window, for `zen` and for a person, and the pages that close once their parent ends, as the
+// core's close rules read them.
 
 use super::{
-    ops::Terminals,
+    handler::{Handler, Main, Server},
+    ops::{self, Terminals},
     pages::{listed_name, listed_title},
-    scene::{At, Facts, Scene, WINDOW},
+    scene::{At, Change, Facts, Scene, WINDOW},
 };
 use crate::chrome::{
-    state::{Shell, Slot},
-    terminals::{Reported, TerminalReports},
+    state::{Floated, Shell, Slot},
+    terminals::{Fact, Reported, TerminalReports},
 };
 use crate::features::tool_floats::tool_floats::Live;
+use crate::sync::Reach;
+use std::sync::Arc;
 use zenterm_core::{
     close_stakes::{
         CloseFacts, CloseStakes, Closing, FamilyPane, FamilyPlace, FamilyTab, FamilyWindow,
-        WarningText, close_consequences, close_refusal, close_warning_text, family_stakes,
-        stopped_pane_name,
+        OpenedPage, WarningText, close_consequences, close_refusal, close_warning_text,
+        family_stakes, pages_closing_with, parents_closing_pages, stopped_pane_name,
     },
     control::{ControlError, ControlErrorCode as Code, ControlErrorDetails, ListPane},
+    layout::{LayoutDocument, ServerIds, Terminal},
 };
 
 const SCRATCH: &str = "Scratch";
@@ -85,7 +90,106 @@ impl Shell {
     }
 }
 
+fn opened_page(id: i64, held: &Terminal) -> Option<OpenedPage> {
+    Some(OpenedPage {
+        id,
+        parent: held.page.as_ref()?.parent.clone(),
+        outlives_parent: held.record.as_ref().is_some_and(|r| r.outlives_parent),
+    })
+}
+
+// A page float the document keeps and this app does not show. It has no pane, so its id says nothing.
+fn page_float(float: &Floated) -> Option<OpenedPage> {
+    match float {
+        Floated::Page(held) => opened_page(0, held),
+        Floated::Pane(_) => None,
+    }
+}
+
+impl<S: Server + 'static, M: Main + 'static> Handler<S, M> {
+    /// Checks the pages' parents when `facts` may hold the end of one.
+    pub fn close_pages_after(self: &Arc<Self>, facts: &[Fact]) {
+        let ends = |fact: &Fact| matches!(fact, Fact::Ended(_) | Fact::Snapshot { .. });
+        if facts.iter().any(ends) {
+            self.check_page_parents()
+        }
+    }
+
+    /// Runs [`Handler::close_ended_pages`] on a thread of its own.
+    pub fn check_page_parents(self: &Arc<Self>) {
+        let handler = self.clone();
+        std::thread::spawn(move || handler.close_ended_pages());
+    }
+
+    /// Asks the server of each terminal that opened a page whether it ended, all at once, and closes the pages of each
+    /// that did as its answer comes. Blocks on the servers and the GTK thread.
+    pub fn close_ended_pages(&self) {
+        let parents = self.main.call(Box::new(|sc| sc.page_parents()));
+        std::thread::scope(|asking| {
+            for (parent, address) in parents.unwrap_or_default() {
+                asking.spawn(move || {
+                    if self.server.has_ended(&address) {
+                        let closed = self.main.call(Box::new(|sc| sc.close_pages(vec![parent])));
+                        closed.unwrap_or_else(|e| eprintln!("pages of {address}: {}", e.message))
+                    }
+                });
+            }
+        })
+    }
+}
+
 impl Scene<'_> {
+    fn opened_pages(&self) -> Vec<OpenedPage> {
+        let opened = |at: At| opened_page(at.pane, &self.page(at).terminals[&at.pane]);
+        self.panes().into_iter().filter_map(opened).collect()
+    }
+
+    // The address that reaches a page's `parent`, stored as `<server id>/t7`, from here.
+    fn reached(&self, parent: &str) -> String {
+        let listed = self.shell.machines.iter().map(|listed| &listed.machine);
+        let ids = ServerIds {
+            core: self.shell.core.clone(),
+            by_name: listed.map(|m| (m.name.clone(), m.id.clone())).collect(),
+        };
+        LayoutDocument::seen_address(parent, None, &ids)
+    }
+
+    /// The terminals whose end closes a page here, each as the page stores it and as it is reached from here. Those
+    /// of a machine that is not connected are left out.
+    pub fn page_parents(&self) -> Vec<(String, String)> {
+        let listed = self.shell.machines.iter();
+        let connected = listed.filter(|listed| listed.reach == Reach::Connected);
+        let core = self.shell.core.iter();
+        let servers: Vec<&String> = core.chain(connected.map(|l| &l.machine.id)).collect();
+        let answers = |parent: &String| {
+            let server = parent.split_once('/').map(|(server, _)| server);
+            server.is_some_and(|server| servers.iter().any(|id| *id == server))
+        };
+        let pages = self.shell.spaces.iter().flat_map(|s| s.pages.values());
+        let floats = pages.flat_map(|page| page.floats.iter().filter_map(page_float));
+        let opened = self.opened_pages().into_iter().chain(floats).collect();
+        let parents = parents_closing_pages(opened).into_iter().filter(answers);
+        parents.map(|p| (p.clone(), self.reached(&p))).collect()
+    }
+
+    /// Closes the pages that the terminals `ended` opened, each stored as `<server id>/t7`.
+    pub fn close_pages(&mut self, ended: Vec<String>) {
+        for page in pages_closing_with(ended.clone(), self.opened_pages()) {
+            ops::remove_ended(self, page)
+        }
+        let closes = |float: &Floated| {
+            let opened = page_float(float).into_iter().collect();
+            !pages_closing_with(ended.clone(), opened).is_empty()
+        };
+        let pages = self.shell.spaces.iter_mut();
+        for page in pages.flat_map(|s| s.pages.values_mut()) {
+            if page.floats.iter().any(closes) {
+                page.floats.retain(|float| !closes(float));
+                self.changes.push(Change::Render)
+            }
+        }
+    }
+
     fn fact<'f>(&self, at: At, facts: &'f Terminals) -> Option<&'f Facts> {
         let (_, address) = self.binding(self.page(at), at.pane);
         facts.get(&address?)
@@ -107,28 +211,28 @@ impl Scene<'_> {
     }
 
     fn parent(&self, at: At, facts: &Terminals) -> Option<At> {
+        if let Some(page) = &self.page(at).terminals[&at.pane].page {
+            return self.pane_at(&self.reached(page.parent.as_deref()?));
+        }
         let (_, address) = self.binding(self.page(at), at.pane);
         let recorded = |other: &At| self.started(*other, at, facts);
         self.starter(address.as_ref(), self.fact(at, facts))
             .or_else(|| self.panes().into_iter().find(recorded))
     }
 
-    // A page here stays open when the pane that opened it closes.
     fn family_pane(&self, at: At, facts: &Terminals) -> FamilyPane {
         let page = self.page(at);
         let held = &page.terminals[&at.pane];
-        let is_page = held.page.is_some();
-        let recorded = held.record.as_ref().is_some_and(|r| r.outlives_parent);
         FamilyPane {
             id: at.pane,
             window: WINDOW,
             tab: at.tab,
             place: self.family_place(at),
             parent: self.parent(at, facts).map(|parent| parent.pane),
-            outlives_parent: is_page || recorded,
+            outlives_parent: held.record.as_ref().is_some_and(|r| r.outlives_parent),
             is_busy: self.is_busy(at, facts),
             is_visible: !page.in_float_slot(at.pane) || page.floating == Some(at.pane),
-            is_page,
+            is_page: held.page.is_some(),
             runs_agent: self.agents.runs(at.pane) || self.names.attention.report(at.pane).is_some(),
         }
     }

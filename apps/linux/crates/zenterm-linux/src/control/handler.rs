@@ -22,6 +22,8 @@ pub trait Server: Send + Sync {
     /// Asks the terminal's server that the terminal at `address` end when its parent's program ends, or outlive it,
     /// and labels it to match. A lost answer counts only when the terminal's record shows the change.
     fn end_with_parent(&self, address: &str, ends: bool) -> Result<(), ParentFailure>;
+    /// Whether the terminal's own server says it ended. A server that does not answer has not said so.
+    fn has_ended(&self, address: &str) -> bool;
 }
 
 type Work<R> = Box<dyn FnOnce(&mut Scene) -> R + Send>;

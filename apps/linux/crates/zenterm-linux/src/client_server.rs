@@ -2,6 +2,7 @@
 
 use crate::control::{floats::ParentFailure, handler::Server};
 use serde_json::Value;
+use zenterm_core::close_stakes::server_says_ended;
 use zenterm_core::shells::{MachineFacts, shell_integration_launch};
 use zenterm_server_client::{RunRequest, ServerClient, ServerError, Terminal};
 
@@ -121,6 +122,19 @@ impl Server for ClientServer {
         }
         Ok(())
     }
+    fn has_ended(&self, address: &str) -> bool {
+        says_ended(self.0.terminal(address))
+    }
+}
+
+fn says_ended(answer: Result<Terminal, ServerError>) -> bool {
+    match answer {
+        Ok(terminal) => server_says_ended(Some(terminal.state), None, false),
+        Err(ServerError::Refused { kind, removed, .. }) => {
+            server_says_ended(None, Some(kind), removed)
+        }
+        Err(_) => false,
+    }
 }
 
 // The Mac's `ParentCall.mayHaveRun`: a lost line, a timeout or a cancel, and an added machine's `unavailable`.
@@ -138,10 +152,10 @@ fn may_have_run(error: &ServerError, address: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::integrated;
+    use super::{integrated, says_ended};
     use std::collections::BTreeMap;
     use zenterm_core::shells::MachineFacts;
-    use zenterm_server_client::RunRequest;
+    use zenterm_server_client::{RunRequest, ServerError};
 
     fn facts(integration: Option<&str>) -> MachineFacts {
         MachineFacts {
@@ -162,6 +176,39 @@ mod tests {
             keep: true,
             ..RunRequest::default()
         }
+    }
+
+    #[test]
+    fn a_lost_connection_a_restart_and_a_machine_out_of_reach_end_no_terminal() {
+        let record = |state: &str, reason: &str| {
+            let record = serde_json::json!({"address": "t7", "state": state, "reason": reason});
+            Ok(serde_json::from_value(record).unwrap())
+        };
+        let refused = |kind: &str, removed| {
+            let (kind, message) = (kind.to_string(), String::new());
+            Err(ServerError::Refused {
+                kind,
+                message,
+                removed,
+            })
+        };
+        let timed_out = ServerError::TimedOut {
+            method: "terminal.get".into(),
+            seconds: 30,
+        };
+        for answer in [
+            Err(ServerError::Disconnected),
+            Err(ServerError::Closed),
+            Err(ServerError::LaunchFailed("no server".into())),
+            Err(timed_out),
+            record("live", "server_stop"),
+            refused("unavailable", false),
+            refused("not_found", false),
+        ] {
+            assert!(!says_ended(answer.clone()), "{answer:?}");
+        }
+        assert!(says_ended(record("finished", "exited")));
+        assert!(says_ended(refused("not_found", true)));
     }
 
     #[test]

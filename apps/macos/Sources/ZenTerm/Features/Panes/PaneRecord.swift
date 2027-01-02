@@ -1,6 +1,8 @@
 import ControlProtocol
 import ServerKit
 
+import struct ZenTermCore.OpenedPage
+
 nonisolated struct PaneRecord: Equatable {
     var name: String?
     var parent: Int?
@@ -19,9 +21,8 @@ nonisolated struct PaneRecord: Equatable {
         return closing.contains(parent)
     }
 
-    func closes(whenEnded terminals: Set<String>) -> Bool {
-        guard let parentAddress, !outlivesParent else { return false }
-        return terminals.contains(parentAddress)
+    func openedPage(_ token: Int) -> OpenedPage {
+        OpenedPage(id: Int64(token), parent: parentAddress, outlivesParent: outlivesParent)
     }
 
     func hasSameParent(as other: PaneRecord) -> Bool {
