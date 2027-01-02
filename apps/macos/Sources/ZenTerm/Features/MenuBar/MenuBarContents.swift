@@ -111,7 +111,9 @@ struct MenuBarContents: Equatable {
             } else {
                 return nil
             }
-            let group = report.group
+            let hasParent = liveByAddress[report.address]?.labels[ServerLabel.parent] != nil
+            let isDone = AgentStateEngine.shown(report.status, hasParent: hasParent) == .done
+            let group = isDone ? .done : report.group
             let detail =
                 offState.map { "\(place) · \($0.word)" }
                 ?? (group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place)

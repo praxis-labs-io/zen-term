@@ -27,7 +27,7 @@ enum AgentStateEngine {
     }
 
     // The report stays `working` for the agent's parent and for Keep Awake, which both need its commands to end first.
-    private static func shown(
+    static func shown(
         _ status: TerminalProgramStatus, hasParent: @autoclosure () -> Bool
     ) -> TerminalProgramStatus.State {
         guard status.state == .working,

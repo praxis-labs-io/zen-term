@@ -26,6 +26,20 @@ struct MenuBarContentsTests {
         #expect(contents.agents.map(\.group) == [.waiting, .waiting, .working, .working, .done])
     }
 
+    @Test func anAgentThatLeftACommandRunningIsDone_unlessAnotherAgentStartedIt() {
+        let left = TerminalProgramStatus(state: .working, app: "claude-code", message: "1 shell still running")
+        let helper = LiveTerminal(address: "t2", cwd: "/tmp", labels: [ServerLabel.parent: "t1"])
+        let contents = MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term")],
+            live: [terminal("t1", in: zenTerm, tab: "a", pane: 1), helper],
+            reports: ["t1", "t2"].map {
+                MenuBarContents.Report(address: $0, status: left, group: .working, since: .distantPast)
+            })
+
+        #expect(contents.agents.map(\.address) == ["t2", "t1"])
+        #expect(contents.agents.map(\.group) == [.working, .done])
+    }
+
     @Test func anAgentWhoseTerminalEndedIsLeftOut() {
         let contents = MenuBarContents(
             layout: [workspace(zenTerm, named: "Zen Term")],
