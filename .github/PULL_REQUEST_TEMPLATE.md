@@ -1,6 +1,7 @@
 ## Summary
 
 <!-- What changed, and why. One or two sentences. -->
+<!-- Not a command? Say what it does on the other platforms, or why it does nothing there. -->
 
 ## Ticket
 

@@ -199,7 +199,7 @@ No check can tell whether a doc is worth reading. Review still owns that.
 ## Step 7: Placement checks
 
 - **The phone joins the ownership check.** Today it covers Mac and Linux files only. The bridge's copied rules get rows in `core/ownership.json`, and those files can't grow. The iPhone app is covered too. It once decided for itself when a message had arrived, and that caused a double message.
-- **Linux parity needs a plan.** The code accepts a pending command with no reason. Pending will have to name its plan, or the core won't compile. The count can only go down, so a new Mac command ships with its Linux half or trades places with one that is pending. "Never" gets a limit too, or marking a command that way would get around the rule.
+- **Linux parity needs a plan.** The code accepts a pending command with no reason. Pending will have to name its plan or say it is undecided, or the core won't compile. The count can only go down, so a new Mac command ships with its Linux half or trades places with one that is pending. "Never" gets a limit too, or marking a command that way would get around the rule.
 - **Features that aren't commands** can't be caught this way. The shipping steps and the pull request template ask for them.
 
 ## Step 8: How work happens
