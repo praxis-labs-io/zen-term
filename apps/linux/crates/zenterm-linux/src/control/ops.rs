@@ -470,8 +470,8 @@ pub fn remove_ended(sc: &mut Scene, id: i64) {
         return;
     }
     page.terminals.remove(&id);
-    page.zoom = false;
     if page.focus == id {
+        page.zoom = false;
         page.focus = page.tree.focused_leaf;
     }
 }

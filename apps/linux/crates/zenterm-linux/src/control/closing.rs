@@ -121,16 +121,20 @@ impl<S: Server + 'static, M: Main + 'static> Handler<S, M> {
         std::thread::spawn(move || handler.close_ended_pages());
     }
 
-    /// Asks the server of each terminal that opened a page whether it ended, and closes the pages of each that did.
-    /// Blocks on the server and the GTK thread.
+    /// Asks the server of each terminal that opened a page whether it ended, all at once, and closes the pages of each
+    /// that did as its answer comes. Blocks on the servers and the GTK thread.
     pub fn close_ended_pages(&self) {
         let parents = self.main.call(Box::new(|sc| sc.page_parents()));
-        for (parent, address) in parents.unwrap_or_default() {
-            if self.server.has_ended(&address) {
-                let closed = self.main.call(Box::new(|sc| sc.close_pages(vec![parent])));
-                closed.unwrap_or_else(|e| eprintln!("pages of {address}: {}", e.message))
+        std::thread::scope(|asking| {
+            for (parent, address) in parents.unwrap_or_default() {
+                asking.spawn(move || {
+                    if self.server.has_ended(&address) {
+                        let closed = self.main.call(Box::new(|sc| sc.close_pages(vec![parent])));
+                        closed.unwrap_or_else(|e| eprintln!("pages of {address}: {}", e.message))
+                    }
+                });
             }
-        }
+        })
     }
 }
 
@@ -150,8 +154,8 @@ impl Scene<'_> {
         LayoutDocument::seen_address(parent, None, &ids)
     }
 
-    /// The terminals whose end closes a page here, each as the page stores it and as it is reached from here. This
-    /// server's come first, and those of a machine that is not connected are left out.
+    /// The terminals whose end closes a page here, each as the page stores it and as it is reached from here. Those
+    /// of a machine that is not connected are left out.
     pub fn page_parents(&self) -> Vec<(String, String)> {
         let listed = self.shell.machines.iter();
         let connected = listed.filter(|listed| listed.reach == Reach::Connected);
@@ -164,13 +168,8 @@ impl Scene<'_> {
         let pages = self.shell.spaces.iter().flat_map(|s| s.pages.values());
         let floats = pages.flat_map(|page| page.floats.iter().filter_map(page_float));
         let opened = self.opened_pages().into_iter().chain(floats).collect();
-        let parents = parents_closing_pages(opened).into_iter();
-        let mut reached: Vec<_> = parents
-            .filter(answers)
-            .map(|parent| (parent.clone(), self.reached(&parent)))
-            .collect();
-        reached.sort_by_key(|(_, address)| address.contains('/'));
-        reached
+        let parents = parents_closing_pages(opened).into_iter().filter(answers);
+        parents.map(|p| (p.clone(), self.reached(&p))).collect()
     }
 
     /// Closes the pages that the terminals `ended` opened, each stored as `<server id>/t7`.

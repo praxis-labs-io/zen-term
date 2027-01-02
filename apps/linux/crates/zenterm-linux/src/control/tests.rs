@@ -1639,10 +1639,15 @@ fn a_page_closes_wherever_it_is_once_the_server_says_its_parent_ended_and_no_oth
     rig.handler.close_ended_pages();
     assert_eq!(open_page_tokens(&rig), [40, 41, 42, 43, 44, 45, 50, 51]);
     assert_eq!(floats(), [float]);
+    let tabs = || rig.world.lock().unwrap();
+    for page in tabs().shell.spaces[0].pages.values_mut() {
+        page.zoom = true
+    }
     rig.server.ended.lock().unwrap().push("t8".into());
     rig.handler.close_ended_pages();
     assert_eq!(open_page_tokens(&rig), [45, 50, 51]);
     assert_eq!(floats(), []);
+    assert!(tabs().shell.spaces[0].pages.values().all(|page| page.zoom));
 }
 
 #[test]
