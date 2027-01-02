@@ -113,7 +113,7 @@ before="$(columns)"
 echo 'font-size = 24' >"$work/config/zen-term/config"
 sleep 1
 check "a saved font size reaches an open terminal" "(( \$(columns) < $before ))"
-rm "$work/config/zen-term/config"
+: >"$work/config/zen-term/config"
 sleep 1
 
 cat >"$work/paste.py" <<'EOF'
