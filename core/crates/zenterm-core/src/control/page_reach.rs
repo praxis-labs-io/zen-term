@@ -37,6 +37,6 @@ pub fn page_reach_refusal(
     }
     Some(ControlError::new(
         ControlErrorCode::NotFound,
-        "No page answers to that address.",
+        "You can use only pages you or your helpers opened.",
     ))
 }

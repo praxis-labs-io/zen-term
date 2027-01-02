@@ -30,7 +30,7 @@ struct PageCallerScope {
                 opener = parentOf(token)
             }
         }
-        return ControlError(.notFound, "No page answers to that address.")
+        return ControlError(.notFound, "You can use only pages you or your helpers opened.")
     }
 
     @MainActor

@@ -1510,7 +1510,7 @@ fn a_pane_reaches_only_the_pages_it_or_a_pane_below_it_opened() {
     assert_eq!(stranger["error"]["code"], "not_found");
     assert_eq!(
         stranger["error"]["message"],
-        "No page answers to that address."
+        "You can use only pages you or your helpers opened."
     );
     let navigated = rig.send_as(
         33,
@@ -1519,7 +1519,7 @@ fn a_pane_reaches_only_the_pages_it_or_a_pane_below_it_opened() {
     );
     assert_eq!(
         navigated["error"]["message"],
-        "No page answers to that address."
+        "You can use only pages you or your helpers opened."
     );
 
     let above = rig.send_as(1, "pane.close", json!({"pane": 40}));

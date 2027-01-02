@@ -466,7 +466,7 @@ fn a_pane_reaches_the_pages_it_and_the_panes_below_it_opened() {
     assert_eq!(reach(1, Some(7)), None);
     let refused = reach(7, Some(3)).unwrap();
     assert_eq!(refused.code, ControlErrorCode::NotFound);
-    assert_eq!(refused.message, "No page answers to that address.");
+    assert_eq!(refused.message, "You can use only pages you or your helpers opened.");
     assert!(reach(7, None).is_some());
 }
 

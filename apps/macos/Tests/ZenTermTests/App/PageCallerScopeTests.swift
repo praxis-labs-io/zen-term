@@ -26,6 +26,9 @@ struct PageCallerScopeTests {
         #expect(scope.refusal(of: command, owner: .init(agentID: "server/t6", opener: 6))?.code == .notFound)
         #expect(scope.refusal(of: command, owner: .init(agentID: nil, opener: 5))?.code == .notFound)
         #expect(scope.refusal(of: command, owner: nil) == nil)
+
+        let refusal = scope.refusal(of: command, owner: .init(agentID: nil, opener: nil))
+        #expect(refusal?.message == "You can use only pages you or your helpers opened.")
     }
 
     @Test func onlyALocalCallerInAnAgentLineageGetsPageScope() {
