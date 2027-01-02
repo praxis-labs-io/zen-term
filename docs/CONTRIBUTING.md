@@ -66,7 +66,7 @@ against, and is skipped otherwise. `bin/ci-changes` lists the paths. A skipped c
 Mac app's they read. `Bridge` also runs for `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and
 `bin/tests/phone-bridge.mjs`. Both are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
 Pull requests that change only docs, `planning/`,
-skills, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
+skills, `apps/linux`, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. The two test jobs run on separate
 macOS runners. Each builds and runs its suite serially with

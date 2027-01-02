@@ -365,13 +365,14 @@ to main.
 - **Local checks:** Run `bin/lint` and the suites the change covers. CI runs the
   rest. Agents never run `bin/check`; it is for Drew and `bin/release`.
 - **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`,
-  `Linux app`, `zenterm-core (Linux)`, `Bridge` and `iPhone app`. Docs, `planning/`, skills, `apps/ios` and
+  `Linux app`, `zenterm-core (Linux)`, `Bridge` and `iPhone app`. Docs, `planning/`, skills, `apps/linux`, `apps/ios` and
   `bridge/` alone use Ubuntu skip steps for the macOS tests and skip `Linux zen` and
   `zenterm-core (Linux)`. `bin/ci-changes` is the filter: it lists the paths that run `Linux app`,
   `Bridge` and `iPhone app`. `Linux app` runs for `apps/linux`, `core`, its build inputs and the files of
   `apps/macos` and `cli` it compiles in or tests against, and is skipped otherwise.
   A skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
-  because `ReferenceConfigTests` reads those files. `Bridge` and `iPhone app` run when a
+  because `ReferenceConfigTests` reads those files. A push to `main` that changes only `docs/` or `planning/`
+  starts no CI run, unless it changes `docs/config/`. `Bridge` and `iPhone app` run when a
   change touches `bridge/`, `apps/ios` or a file of the Mac app's they read, `Bridge` also for
   `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and `bin/tests/phone-bridge.mjs`, and are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
