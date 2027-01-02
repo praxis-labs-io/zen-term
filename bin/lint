@@ -104,8 +104,11 @@ fi
 
 # The rules in core/docs/copy.md, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
 lint_docs_copy() {
-    local failed=0 rule pattern prose=(docs planning README.md)
+    local failed=0 rule pattern doc prose=(docs planning README.md)
     require_files "${prose[@]}" || return 1
+    while IFS= read -r -d '' doc; do
+        [[ ! -f "$doc" ]] || prose+=("$doc")
+    done < <(git ls-files -z --cached --others --exclude-standard -- '*.md' ':!docs' ':!planning' ':!README.md' ':!bin' ':!.*' ':!*NOTICE*')
     while IFS='|' read -r rule pattern; do
         if grep -rnIiE "$pattern" "${prose[@]}"; then
             echo "✗ $rule" >&2
@@ -128,6 +131,8 @@ baseline report "$scratch/new.json" "$scratch/stale.json" || status=1
 if $whole_tree; then
     echo "▸ docs copy"
     lint_docs_copy || status=1
+    echo "▸ docs"
+    bin/check-docs || status=1
     echo "▸ oversized types"
     bin/check-type-sizes || status=1
     echo "▸ integration test counts"

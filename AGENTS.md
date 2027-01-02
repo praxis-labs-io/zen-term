@@ -65,14 +65,14 @@ Look in `core/` before you write a rule. It may be there.
 | `docs/release-notes/` | one file per version. Never edit a shipped one |
 | `docs/images/` | the README's screenshots |
 | `apps/macos/docs/`, `apps/linux/docs/`, `cli/docs/`, `core/docs/` | how that part works, and its traps |
+| `planning/` | [how we work](planning/how-we-work.md) |
 | `planning/specs/` | one spec per piece of work, deleted when it ships |
 | `planning/ideas/` | ideas with nothing scheduled: status, date, why each stopped and what would restart it |
 | `planning/product/` | who ZenTerm is for, and how to describe it |
 | `planning/research/`, `planning/evals/` | dated reports. Write a new one instead of editing an old one |
 
 - **Nothing in `planning/` says what the app does today.** It is as public as the rest of the repo.
-- **Link a new doc from the guide of its part,** or from here. Add a folder only for a kind of doc none of these holds.
+- **Add a folder only for a kind of doc none of these holds.**
 - **One rule, one place.** If a check enforces it, its message explains it and no doc repeats it.
 - **Moving a file in `docs/` breaks links outside this repo.**
-- **No ticket numbers outside `planning/`.** People who read the docs can't open them.
 - [Contributing](docs/CONTRIBUTING.md) is for people outside the project. Where the two disagree, this file wins, and one of them is a bug.

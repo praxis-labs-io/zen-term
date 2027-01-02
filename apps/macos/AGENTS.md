@@ -50,6 +50,7 @@ Read the one for the area you're changing.
 - [Agent state](docs/agent-state.md)
 - [Web pages](docs/pages.md)
 - [Keys, settings and sockets](docs/keys-and-config.md)
+- What Neovim plugins rely on: [moving between splits and panes](../../docs/nvim-navigator-protocol.md) and [the theme](../../docs/nvim-theme-protocol.md)
 - [The server and the saved layout](docs/server.md)
 - [Components](docs/components.md), after the [design system](../../core/docs/design-system.md)
 - [Swift and AppKit traps](docs/swift-conventions.md): windows, events, layout, layers and motion

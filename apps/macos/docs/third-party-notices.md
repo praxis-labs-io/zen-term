@@ -120,7 +120,7 @@ declared resource roots, because a glob over the two `Sources` folders is what l
 ```sh
 grep -n 'copy(' Package.swift   # the authority; add any root missing below
 find -L apps/macos/Sources/ZenTerm/Resources apps/macos/Sources/ZenTerm/Themes core/assets \
-        apps/macos/Sources/TerminalKit/Resources cli/Sources/AgentSetup/Pages -type f \
+        apps/macos/Sources/TerminalKit/Resources/ghostty-resources cli/Sources/AgentSetup/Pages -type f \
     | sed -e 's|\(ghostty-resources/ghostty/[a-z-]*\)/.*|\1/…|' | sort -u
 ```
 
