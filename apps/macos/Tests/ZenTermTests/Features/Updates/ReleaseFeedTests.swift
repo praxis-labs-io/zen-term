@@ -98,9 +98,7 @@ struct ReleaseFeedTests {
 
     @Test func everyMark_hasABundledIcon() {
         for mark in ReleaseNote.Mark.allCases {
-            let url = ZenTermResources.bundle.url(
-                forResource: mark.rawValue, withExtension: "svg", subdirectory: "Resources")
-            #expect(url != nil, "\(mark.rawValue)")
+            #expect(BrandMark.image(mark.rawValue) != nil, "\(mark.rawValue)")
         }
     }
 

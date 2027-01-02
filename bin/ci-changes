@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 from repo_files import matches  # noqa: E402
 
-MAC_RESOURCES = "apps/macos/Sources/ZenTerm/Resources"
+ICONS = "core/assets/icons"
 PROCESS_ICON = "apps/macos/Sources/ZenTerm/UI/ProcessIcon.swift"
 FILTER = [".github/workflows/ci.yml", "bin/ci-changes", "bin/lib/repo_files.py"]
 
@@ -15,7 +15,6 @@ JOB_PATHS = {
     "linux_app": FILTER + [
         "apps/linux",
         "core",
-        MAC_RESOURCES,
         PROCESS_ICON,
         "cli/Sources/AgentSetup/Pages/markdown",
         "vendor/ghostty",
@@ -32,13 +31,13 @@ JOB_PATHS = {
         "bin/lib/phone-bridge.mjs",
         "bin/tests/phone-bridge.mjs",
         PROCESS_ICON,
-        MAC_RESOURCES + "/*.svg",
+        ICONS,
     ],
     "ios_app": FILTER + [
         "apps/ios",
         "bridge",
         "apps/macos/icon/zen-term-avatar-1024.png",
-        MAC_RESOURCES + "/*.svg",
+        ICONS,
     ],
 }
 # ReferenceConfigTests reads these, so they need the macOS tests though they are docs. ci.yml's push filter names them too.

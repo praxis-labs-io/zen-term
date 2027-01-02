@@ -126,7 +126,8 @@ ended and how long it took. For an alert it keeps what Apple answered. It holds 
 
 - **The bridge decides and words everything, and an app only draws.** A rule in an app would need a copy in the next one.
 - **Some rules are copies of the Mac app's:** which program is an agent, its icon, what counts as waiting, and the colors a
-  theme gives. They belong in `zenterm-core`. A test holds the icons to `ProcessIcon.swift`, and nothing holds the others.
+  theme gives. They belong in `zenterm-core`. `core/ownership.json` lists each one and the file that holds it, and
+  `bin/check-rule-ownership` fails when that file grows. A test holds the icons to `ProcessIcon.swift`.
 - **Read a screen with `lines: 0`.** With more, the server scrolls the real pane of an idle full-screen agent to read it.
 - **An answer carries a mark of the screen it was read from,** and a screen that changed refuses it. The prompt can still
   change between that check and the key, which is one round trip to the server.

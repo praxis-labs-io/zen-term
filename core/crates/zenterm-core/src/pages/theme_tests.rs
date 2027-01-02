@@ -142,10 +142,10 @@ fn the_theme_carries_every_variable_the_page_stylesheets_read() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
     let sheets = [
         "cli/Sources/AgentSetup/Pages/markdown/markdown.css",
-        "apps/macos/Sources/ZenTerm/Resources/page/base.css",
-        "apps/macos/Sources/ZenTerm/Resources/page/file.css",
-        "apps/macos/Sources/ZenTerm/Resources/page/code.css",
-        "apps/macos/Sources/ZenTerm/Resources/page/table.css",
+        "core/assets/page/base.css",
+        "core/assets/page/file.css",
+        "core/assets/page/code.css",
+        "core/assets/page/table.css",
     ];
     let values = variables(&ThemeFile::zen_ink(), None);
     for sheet in sheets {

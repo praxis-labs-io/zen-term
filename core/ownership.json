@@ -1002,6 +1002,317 @@
       "state": "moved",
       "mac": {},
       "linux": {}
+    },
+    {
+      "ticket": null,
+      "rule": "The chrome's derived colors and Zen Ink's, which the iPhone app shows until the bridge answers",
+      "core": "theme",
+      "state": "pending",
+      "mac": {},
+      "linux": {},
+      "bridge": {
+        "bridge/theme.mjs": [
+          "ZEN_INK",
+          "LIGHT_FILL",
+          "INKS",
+          "themeColors",
+          "inkStrength",
+          "mixed",
+          "contrast",
+          "luminance"
+        ]
+      },
+      "ios": {
+        "apps/ios/ZenTerm/Theme.swift": [
+          "zenInk"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "Which brand or program kind a terminal shows",
+      "core": "brands",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/UI/ProcessIcon.swift": [
+          "forProgram",
+          "forCommand",
+          "forAgent"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/program-icons.mjs": [
+          "PROGRAMS",
+          "programIcon",
+          "named"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "A program's name from its argv, and of a workspace's name",
+      "core": "naming",
+      "state": "pending",
+      "mac": {},
+      "linux": {},
+      "bridge": {
+        "bridge/program-icons.mjs": [
+          "INTERPRETERS",
+          "scriptIn",
+          "withoutVersion",
+          "lastPart"
+        ],
+        "bridge/model.mjs": [
+          "programOf",
+          "workspacesIn"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "Which terminal runs an agent, the state it reports, and which exits are a failure",
+      "core": "agents",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Agents/AgentRoster.swift": [
+          "identify"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/AgentStateEngine.swift": [
+          "AgentStateEngine"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
+          "deliberateStopCodes",
+          "isCrash"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/model.mjs": [
+          "kindOf",
+          "reportedState",
+          "blockedStatus",
+          "STOPPED_EXITS",
+          "failedLately"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "The Agents list's order and nesting",
+      "core": "agents",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Sidebar/AgentGroups.swift": [
+          "AgentGroups"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Sidebar/AgentFamilies.swift": [
+          "AgentFamilies"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/home.mjs": [
+          "PRIORITIES",
+          "byPriority",
+          "priorityOf",
+          "familiesIn",
+          "agentsFirst",
+          "longestWait"
+        ],
+        "bridge/model.mjs": [
+          "withParentsThatEnd"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "What needs the person and what counts as seen",
+      "core": "attention",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Agents/UnseenTurnEnds.swift": [
+          "UnseenTurnEnds"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Sidebar/SidebarAgentRow.swift": [
+          "isWaiting"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/model.mjs": [
+          "seenState",
+          "UNSEEN"
+        ],
+        "bridge/home.mjs": [
+          "needsPerson"
+        ],
+        "bridge/seen.mjs": [
+          "createSeen"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "The word for each agent state and for what an agent asks",
+      "core": "attention",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Sidebar/SidebarAgentRow.swift": [
+          "accessibilityName"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Onboarding/AgentStateKey.swift": [
+          "AgentStateKey"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Agents/AgentAsk.swift": [
+          "AgentAsk"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/row-text.mjs": [
+          "STATE_WORDS",
+          "ASK_WORDS",
+          "rowText"
+        ],
+        "bridge/home.mjs": [
+          "MARK_WORDS"
+        ],
+        "bridge/push/alerts.mjs": [
+          "WORDS"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "When an agent's ask, finish or crash raises an alert",
+      "core": "attention",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/App/WindowAttentionCoordinator.swift": [
+          "landAsk",
+          "finishTurn",
+          "agentExited"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/push/alerts.mjs": [
+          "AlertRule",
+          "stateOf"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "The order of workspaces listed by machine",
+      "core": "workspaces",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Sidebar/WorkspaceOrder.swift": [
+          "WorkspaceOrder"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/home.mjs": [
+          "byWorkspace"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "The word for each machine state",
+      "core": "machines",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Machines/TerminalKit.Machine.State+Word.swift": [
+          "word"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/home.mjs": [
+          "AWAY",
+          "awayOf"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "Each machine's display name and icon",
+      "core": "machines",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/Features/Machines/MachineAppearance.swift": [
+          "MachineAppearance"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/machine-looks.mjs": [
+          "THIS_MAC",
+          "machineLooks"
+        ],
+        "bridge/home.mjs": [
+          "UNNAMED",
+          "givenName"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "What ending a program also stops, and how the warning says it",
+      "core": "close_stakes",
+      "state": "pending",
+      "mac": {
+        "apps/macos/Sources/ZenTerm/App/CloseWarning.swift": [
+          "message"
+        ],
+        "apps/macos/Sources/ZenTerm/App/FamilyStakes.swift": [
+          "FamilyStakes"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/row-actions.mjs": [
+          "endWarning",
+          "endsWith"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "What an app keeps about every terminal the server reports",
+      "core": "terminals",
+      "state": "pending",
+      "mac": {
+        "cli/Sources/ServerKit/TerminalWatch.swift": [
+          "TerminalWatch"
+        ]
+      },
+      "linux": {},
+      "bridge": {
+        "bridge/model.mjs": [
+          "fromSnapshot",
+          "applyEvent",
+          "changes"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "When a message sets the draft in Claude Code aside",
+      "core": "control",
+      "state": "pending",
+      "mac": {},
+      "linux": {},
+      "bridge": {
+        "bridge/actions.mjs": [
+          "CLAUDE_STASH",
+          "send"
+        ]
+      }
     }
   ],
   "platform": {
@@ -1033,12 +1344,27 @@
     "apps/linux/crates/zenterm-linux/src/features/pages/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
     "apps/linux/crates/zenterm-linux/src/features/pages/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
     "apps/linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules",
-    "apps/linux/crates/zenterm-linux/src/server_documents.rs": "reads and writes the layout document over zenterm-server's client"
+    "apps/linux/crates/zenterm-linux/src/server_documents.rs": "reads and writes the layout document over zenterm-server's client",
+    "apps/ios/ZenTerm/Answer.swift": "the shape of an answer the bridge sends",
+    "apps/ios/ZenTerm/AppModel.swift": "keeps the bridge the phone uses and the list and theme it last sent, and connects again when the line drops",
+    "apps/ios/ZenTerm/Bridge.swift": "asks the bridge's routes",
+    "apps/ios/ZenTerm/BridgeLine.swift": "reaches the network with a pass, and checks the bridge's proof",
+    "apps/ios/ZenTerm/Conversation.swift": "the shape of a conversation the bridge sends",
+    "apps/ios/ZenTerm/Dictation.swift": "writes down speech with the phone's recognition",
+    "apps/ios/ZenTerm/Draft.swift": "holds the text and pictures of one message while it is written",
+    "apps/ios/ZenTerm/KeptBridge.swift": "keeps the bridge's code in the keychain",
+    "apps/ios/ZenTerm/Microphone.swift": "records from the phone's microphone",
+    "apps/ios/ZenTerm/RunningList.swift": "the shape of the list the bridge sends",
+    "apps/ios/ZenTerm/ScreenGrid.swift": "the shape of a full-screen program's screen the bridge sends",
+    "apps/ios/ZenTerm/TerminalAction.swift": "the shape of an action and its answer",
+    "apps/ios/ZenTerm/TerminalScreen.swift": "the shape of a terminal's screen and prompt the bridge sends"
   },
   "mixed": {
     "apps/linux/crates/zenterm-linux/src/features/palette/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",
     "apps/linux/crates/zenterm-linux/src/features/nav_drag/dnd.rs": "holds the GTK drag sources and targets and the rules for where a dragged pane or tab lands",
     "apps/linux/crates/zenterm-linux/src/features/machines/machine_menu.rs": "draws the machine menu and decides which actions a machine offers",
-    "apps/linux/crates/zenterm-linux/src/live_host.rs": "runs the window over live shells and holds layout recording and retry timing and the ended-terminal rules"
+    "apps/linux/crates/zenterm-linux/src/live_host.rs": "runs the window over live shells and holds layout recording and retry timing and the ended-terminal rules",
+    "apps/ios/ZenTerm/OpenTerminal.swift": "keeps what one terminal's screen shows, and decides what the round button does, when a tap is meant for the screen and whether a queued message is back",
+    "apps/ios/ZenTerm/OutgoingMessage.swift": "holds a message on its way for its bubble, and decides when the conversation has it"
   }
 }

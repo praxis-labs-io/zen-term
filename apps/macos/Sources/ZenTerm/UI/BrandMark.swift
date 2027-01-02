@@ -34,6 +34,8 @@ enum BrandMark {
     }
 
     private static func url(_ name: String) -> URL? {
-        ZenTermResources.bundle.url(forResource: name, withExtension: "svg", subdirectory: "Resources")
+        let bundle = ZenTermResources.bundle
+        return bundle.url(forResource: name, withExtension: "svg", subdirectory: "assets/icons")
+            ?? bundle.url(forResource: name, withExtension: "svg", subdirectory: "Resources")
     }
 }

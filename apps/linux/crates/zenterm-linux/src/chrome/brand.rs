@@ -402,7 +402,7 @@ impl Brand {
         }
     }
 
-    /// The mark's file in the Mac app's resources.
+    /// The mark's file in `core/assets/icons`.
     #[cfg(test)]
     fn resource(&self) -> String {
         format!("{}.svg", self.mark_name())
@@ -546,10 +546,10 @@ mod tests {
     }
 
     #[test]
-    fn every_mark_and_every_picker_brand_is_bundled_from_the_mac_resources() {
+    fn every_mark_and_every_picker_brand_is_bundled_from_the_shared_icons() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let manifest = fs::read_to_string(root.join("icons.gresource.xml")).unwrap();
-        let marks = root.join("../../../macos/Sources/ZenTerm/Resources");
+        let marks = root.join("../../../../core/assets/icons");
         let mut entries = std::collections::BTreeSet::new();
         let pages = [
             crate::features::pages::page_surface::WEB,
@@ -624,7 +624,8 @@ mod tests {
     fn every_program_and_agent_the_mac_names_takes_its_chip() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let swift =
-            fs::read_to_string(root.join("../../../macos/Sources/ZenTerm/UI/ProcessIcon.swift")).unwrap();
+            fs::read_to_string(root.join("../../../macos/Sources/ZenTerm/UI/ProcessIcon.swift"))
+                .unwrap();
         let table = |name: &str| {
             let start = swift.find(&format!("static let {name}:")).unwrap();
             let body = &swift[start..];

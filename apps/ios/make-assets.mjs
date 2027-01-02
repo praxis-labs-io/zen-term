@@ -5,7 +5,7 @@ import { ICON_MARKS } from "../../bridge/program-icons.mjs";
 
 const catalog = new URL("ZenTerm/Assets.xcassets/", import.meta.url);
 const appIcon = new URL("../macos/icon/zen-term-avatar-1024.png", import.meta.url);
-const resources = new URL("../macos/Sources/ZenTerm/Resources/", import.meta.url);
+const icons = new URL("../../core/assets/icons/", import.meta.url);
 const info = { author: "xcode", version: 1 };
 const write = (path, contents) => writeFileSync(new URL(path, catalog), JSON.stringify(contents));
 
@@ -17,7 +17,7 @@ copyFileSync(appIcon, new URL("AppIcon.appiconset/icon.png", catalog));
 write("AppIcon.appiconset/Contents.json", { images: [{ filename: "icon.png", idiom: "universal", platform: "ios", size: "1024x1024" }], info });
 for (const mark of ICON_MARKS) {
   mkdirSync(new URL(`${mark}.imageset/`, catalog));
-  copyFileSync(new URL(`${mark}.svg`, resources), new URL(`${mark}.imageset/${mark}.svg`, catalog));
+  copyFileSync(new URL(`${mark}.svg`, icons), new URL(`${mark}.imageset/${mark}.svg`, catalog));
   write(`${mark}.imageset/Contents.json`, {
     images: [{ filename: `${mark}.svg`, idiom: "universal" }],
     info,

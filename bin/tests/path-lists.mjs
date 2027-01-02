@@ -185,8 +185,8 @@ function needed(...files) {
 
 const none = { linux_app: 'false', bridge: 'false', ios_app: 'false', code: 'false' };
 
-test('a change to one Mac file the Linux app uses runs the Linux app', () => {
-  for (const path of [`${resources}/page/base.css`, `${resources}/claude.svg`, processIcon, 'cli/Sources/AgentSetup/Pages/markdown/markdown.js']) {
+test('a change to one file the Linux app uses runs the Linux app', () => {
+  for (const path of ['core/assets/page/base.css', 'core/assets/icons/claude.svg', processIcon, 'cli/Sources/AgentSetup/Pages/markdown/markdown.js']) {
     assert.equal(needed(path).linux_app, 'true', path);
     assert.equal(needed('planning/specs/plan.md', path).linux_app, 'true', path);
   }

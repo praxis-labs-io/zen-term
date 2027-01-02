@@ -1,6 +1,6 @@
 # zenterm-core
 
-The rules both desktop apps share, in Rust. A rule is an order, a name, a state or a refusal. Each app draws its own view over it.
+The rules both desktop apps share, in Rust. A rule is an order, a name, a state or a refusal. Each app draws its own view over it. `assets/` holds the page styles, page scripts and program icons both apps draw.
 
 ## Who calls it
 
@@ -28,7 +28,7 @@ bin/build-zenterm-core      # then build the Mac app
 
 ## Moving a rule here
 
-`ownership.json` has a row for each rule: the module it belongs in and the code it replaces. `bin/check-rule-ownership` holds the code to it, and says what is wrong.
+`ownership.json` has a row for each rule: the module it belongs in and the code it replaces. `bin/check-rule-ownership` holds the code to it, and says what is wrong. A copy in the bridge or the iPhone app has its own row, which stays `pending` after the desktop apps' rule moves.
 
 1. Port the rule and its tests from the Mac's Swift, never from Linux's copy.
 2. Switch the Mac and delete its copy. Then do the same on Linux.
