@@ -8,21 +8,25 @@ libghostty (the sole backend, embedded as `GhosttyKit`).
 **Docs live in two folders.** `docs/` says how ZenTerm works and is used. `planning/` holds plans,
 ideas, product decisions and dated reports, and nothing under it says what the app does today. The
 READMEs of `apps/ios`, the iPhone app, and `bridge/`, which phone apps connect to, sit beside their
-code. Each says how to run it and see a change. No other top-level folder holds docs, and only
+code. Each says how to run it and see a change. Docs for one part
+live in that part's own `docs/` folder, beside its code. No other top-level folder holds docs, and only
 `README.md`, `SECURITY.md` and this file sit at the root. Where a doc sits says what it is and how
 long it stays true:
 
 | Folder                 | Holds                                                    | Kept true by                              |
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| `docs/*.md`            | reference: how ZenTerm works today                       | the change that makes it wrong            |
+| `docs/*.md`            | what people who build against ZenTerm read               | the change that makes it wrong            |
 | `docs/config/*`        | the reference config files users open                    | the change that makes it wrong            |
+| `<part>/docs/*`        | how that part works, and its traps                       | the change that makes it wrong            |
 | `planning/specs/*`     | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
 | `planning/ideas/*`     | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
-| `planning/product/*`   | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
+| `planning/product/*`   | who ZenTerm is for and how to describe it                | Drew's product decisions                  |
 | `planning/research/*`  | dated reports that inform a decision                     | nothing: it is true on its date           |
 | `planning/evals/*`     | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
 | `docs/release-notes/*` | one curated file per version                             | nothing: a shipped one is never edited    |
 | `docs/images/*`        | the README's screenshots                                 | the change that makes one wrong           |
+
+A part's folder is `apps/macos/docs/` or `core/docs/`.
 
 A new doc goes in the folder that matches. Add a folder only for a kind of doc none of these
 holds, and add its row here. The website, the README and published links read `docs/config/`,
@@ -31,9 +35,8 @@ repo.
 
 **A tracker, a spec page, a designs page or a page of another kind starts from `zen page new`.** The
 templates ship with the app, in `cli/Sources/AgentSetup/Pages`, and `zen guide show` says which to
-pick. Each is a starting point: change the copy to what was asked for. **`page-templates/` is not a
-doc folder.** It holds the design canvas, `zen-design`, which does not ship. Its instructions are in
-`page-templates/AGENTS.md`.
+pick. Each is a starting point: change the copy to what was asked for. The design canvas,
+`planning/ideas/zen-design/`, does not ship, and its `RECIPE.md` says how to use it.
 
 ### Reference docs
 
@@ -44,10 +47,10 @@ belong in a spec, a research report or the commit.
 | File                              | Holds                                                              |
 | --------------------------------- | ------------------------------------------------------------------ |
 | `docs/architecture.md`            | how the app fits together, and the constraints that shape it       |
-| `docs/swift-conventions.md`       | AppKit and Swift traps past what a linter catches                  |
-| `docs/design-system.md`           | the chrome's tokens and the rules for using them                   |
-| `docs/releasing.md`               | `bin/release`, versioning guards, notarization, Sparkle            |
-| `docs/third-party-notices.md`     | re-probing the notices after a ghostty pin move                    |
+| `apps/macos/docs/swift-conventions.md` | AppKit and Swift traps past what a linter catches                  |
+| `core/docs/design-system.md` | the chrome's tokens and the rules for using them                   |
+| `apps/macos/docs/releasing.md` | `bin/release`, versioning guards, notarization, Sparkle            |
+| `apps/macos/docs/third-party-notices.md` | re-probing the notices after a ghostty pin move                    |
 | `docs/control-protocol.md`        | the control socket wire contract `zen` speaks                      |
 | `docs/nvim-navigator-protocol.md` | the nav socket wire contract                                       |
 | `docs/nvim-theme-protocol.md`     | the published theme contract                                       |
@@ -188,7 +191,7 @@ passes 135 s. Then cut or speed up integration tests.
   keymap is tested too, because a hardcoded shortcut only shows after a rebind. Read
   the text directly, never by hovering.
 
-The failures behind each of these are in `docs/swift-conventions.md`.
+The failures behind each of these are in `apps/macos/docs/swift-conventions.md`.
 
 **A runbook is handed over in chat, never written to disk** (the `runbook` and
 `interactive-runbook` skills). A new chord always gets a line, because a keyboard
@@ -253,7 +256,7 @@ When a ticket moves a rule, it sets its row to `moved` in the same pull request.
   in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit`, `Digests` and `AppLog`, never in `ZenTerm`
   (the app's own library) and never in tests.
 
-- **Read `docs/swift-conventions.md` before touching window sizing, event routing,
+- **Read `apps/macos/docs/swift-conventions.md` before touching window sizing, event routing,
   layers, config live-apply, or interaction tests.** Add to it when a new trap bites.
 
 ## Copy (load-bearing)
@@ -279,7 +282,7 @@ README, and release notes (curated for the person downloading, not a git log).
 
 ## Design system
 
-**`docs/design-system.md` is the chrome's design system:** color roles, ink, fills,
+**`core/docs/design-system.md` is the chrome's design system:** color roles, ink, fills,
 accent, state, type, space and shape, elevation, motion. Read it before any UI change.
 Two rules never bend: the chrome never hardcodes a color (everything resolves from
 `Theme.current`, or it ignores a bring-your-own theme and washes out on a light one), and
@@ -345,7 +348,7 @@ way round.
 ## Shipping
 
 The **`ship-feature` skill** owns the PR workflow. Cutting a public release is the
-**`release` skill**, over `docs/releasing.md`.
+**`release` skill**, over `apps/macos/docs/releasing.md`.
 
 **Neither runs on its own.** A feature looking finished is not the trigger; Drew
 asking to ship it is. Say the work is ready and stop there.

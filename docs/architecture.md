@@ -1652,7 +1652,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   recolors where the parent re-attaches it.
 - **`AppConfig.reload()` order:** general config, then theme, then post
   `.configDidChange`. `AppConfig.loadAtLaunch()` does the first load; the statics are not
-  lazy (see "Carbon and the main thread" in `docs/swift-conventions.md`).
+  lazy (see "Carbon and the main thread" in `apps/macos/docs/swift-conventions.md`).
 - **The broadcast names what moved** (`ConfigChange`); no change set reads as `.all`.
   Gate on what a call chain reads, not what it is named after, and default to
   `.theme || .keymap`. `surfaceConfigDiagnostics()` stays ungated because it has its own
@@ -1766,7 +1766,7 @@ The core maps ANSI slots onto chrome roles (info ansi[4], warning ansi[3],
 destructive ansi[1], accent the theme's slot, working ansi[3], done ansi[4], blocked ansi[1], positive ansi[2], cursor the accent, painted back onto the terminal cursor).
 Sixty-seven themes ship; a user file shadows a bundled one. A theme file's `accent-color`
 names its slot (unset: ansi[4]; Zen Ink: ansi[2]). With no theme file the app draws Zen Ink, which the core embeds. The same
-key in `config` overrides it, and moves the search highlight when the theme sets no search colors. The usage rules are in `docs/design-system.md`.
+key in `config` overrides it, and moves the search highlight when the theme sets no search colors. The usage rules are in `core/docs/design-system.md`.
 `onAccent` is whichever of background and foreground has the higher WCAG contrast with `accent`.
 
 - **Ink levels** `faint` 0.41, `muted` 0.53, `subtle` 0.725, `normal` 1.0: the foreground

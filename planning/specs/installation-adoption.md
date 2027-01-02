@@ -29,7 +29,7 @@ starts `SPUUpdater` with `ZenUpdateDriver` and no delegate. The
 [Release](../../bin/release) publishes the [single-item feed](../../bin/release-appcast)
 beside the DMG. The enclosure points to a versioned GitHub asset. Its EdDSA signature
 covers the download. It does **not** authenticate an arbitrary XML response.
-Keep the [release process](../../docs/releasing.md#auto-updates) and public feed intact so
+Keep the [release process](../../apps/macos/docs/releasing.md#auto-updates) and public feed intact so
 older clients can upgrade.
 
 ## Proposed protocol

@@ -11,12 +11,12 @@ description: >-
 
 ## Overview
 
-ZenTerm's docs have **one authoring source of truth: this repo's `docs/`**.
-This skill covers the reference docs, the files directly in `docs/` and in `docs/config/`.
+ZenTerm's docs have **one authoring source of truth: this repo**.
+This skill covers the reference docs: the files directly in `docs/`, in `docs/config/`, and in each part's own `docs/`.
 `AGENTS.md` says what the other folders hold. This repo is public, so users read all of it.
 Automation carries some of it downstream to the marketing site. Your job on any change:
 
-1. Edit the affected source doc **here**, in `docs/`.
+1. Edit the affected source doc **here**.
 2. **Flag** only the downstream work automation won't carry. Never reach into
    another repo from a zen-term branch.
 
@@ -33,9 +33,9 @@ value that does nothing. Read the parser/default, not the ticket.
 | `docs/config/workspaces` | workspace file fields | same path → website `reference/workspaces` |
 | `docs/config/themes/` | example theme file | this repo → website `reference/themes` (`sync-docs`) |
 | `docs/architecture.md` | the one architecture doc | public, but for contributors rather than users |
-| `docs/releasing.md` | `bin/release`, versioning guards, notarization, Sparkle | public, maintainer-facing |
-| `docs/third-party-notices.md` | re-probing the notices after a ghostty pin move | public, maintainer-facing |
-| `docs/swift-conventions.md` | AppKit and Swift traps | public, contributor-facing |
+| `apps/macos/docs/releasing.md` | `bin/release`, versioning guards, notarization, Sparkle | public, maintainer-facing |
+| `apps/macos/docs/third-party-notices.md` | re-probing the notices after a ghostty pin move | public, maintainer-facing |
+| `apps/macos/docs/swift-conventions.md` | AppKit and Swift traps | public, contributor-facing |
 | `docs/release-notes/vX.Y.Z.md` | per-version notes | curated at release. One file per version; never edit a shipped one |
 | `README.md` | this repo's readme | not mirrored; the website's own copy is separate and hand-kept |
 

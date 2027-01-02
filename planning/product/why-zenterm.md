@@ -88,4 +88,4 @@ Sometimes I want to hear a line from a game I'm making for my kid. I want both w
 reach of the conversation.
 
 [Watch the workflows in *Everyone Is Going Back to the Terminal*](https://youtu.be/3y0Xzn5BWT4) ·
-[Where ZenTerm goes next](where-next.md) · [How to describe ZenTerm](positioning.md)
+[How to describe ZenTerm](positioning.md)

@@ -7,7 +7,7 @@
 #   --notes-file  release notes markdown (default: curated git-log scaffold in $EDITOR)
 #   --skip-checks skip the bin/check gate
 #
-# One-time setup (see docs/releasing.md): Developer ID Application cert in the
+# One-time setup (see apps/macos/docs/releasing.md): Developer ID Application cert in the
 # keychain, `xcrun notarytool store-credentials zenterm-notary`, and the Sparkle
 # EdDSA key imported, not generated. Safe to rerun after a partial failure with the same
 # version: tagging, notes curation, and release creation each detect and reuse
@@ -165,14 +165,14 @@ fi
 
 IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/{print $2; exit}')"
 [[ -n "$IDENTITY" ]] || {
-    echo "✗ no 'Developer ID Application' identity in the keychain (see docs/releasing.md)" >&2
+    echo "✗ no 'Developer ID Application' identity in the keychain (see apps/macos/docs/releasing.md)" >&2
     exit 1
 }
 
 xcrun --find notarytool >/dev/null && xcrun --find stapler >/dev/null \
     || { echo "✗ notarytool/stapler missing: full Xcode required, not just CLT" >&2; exit 1; }
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null \
-    || { echo "✗ notary profile '$NOTARY_PROFILE' missing or invalid (see docs/releasing.md)" >&2; exit 1; }
+    || { echo "✗ notary profile '$NOTARY_PROFILE' missing or invalid (see apps/macos/docs/releasing.md)" >&2; exit 1; }
 
 # Sparkle's EdDSA signing key. Resolve the pinned Sparkle artifact so sign_update exists,
 # then prove the private key is reachable in the keychain: a missing key must fail here, beside the
@@ -184,7 +184,7 @@ SIGN_UPDATE="$(find .build/artifacts -type f -name sign_update 2>/dev/null | hea
     || { echo "✗ sign_update not found: 'swift package resolve' should fetch the Sparkle artifact" >&2; exit 1; }
 SIGN_PROBE="$(mktemp)"
 "$SIGN_UPDATE" "$SIGN_PROBE" >/dev/null 2>&1 \
-    || { echo "✗ sign_update can't reach the Sparkle EdDSA key: import it, do not generate a new one (see docs/releasing.md)" >&2; rm -f "$SIGN_PROBE"; exit 1; }
+    || { echo "✗ sign_update can't reach the Sparkle EdDSA key: import it, do not generate a new one (see apps/macos/docs/releasing.md)" >&2; rm -f "$SIGN_PROBE"; exit 1; }
 rm -f "$SIGN_PROBE"
 
 bin/build-stamp verify
@@ -289,4 +289,4 @@ else
 fi
 
 echo "✓ ZenTerm $VERSION released: https://github.com/$RELEASES_REPO/releases/tag/$TAG"
-echo "  Sync the website now: https://zenterm.io/releases#$TAG has no entry until that deploys (see docs/releasing.md)"
+echo "  Sync the website now: https://zenterm.io/releases#$TAG has no entry until that deploys (see apps/macos/docs/releasing.md)"

@@ -30,13 +30,17 @@ Keep `zen` lean and move context-specific instructions into separate owned skill
 
 ## The template
 
-`page-templates/zen-design/` holds the canvas: the component picker, Point, Replay and the light and dark switch, with
+[`zen-design/`](zen-design/RECIPE.md) holds the canvas: the component picker, Point, Replay and the light and dark switch, with
 three example components. Start a design from it with:
 
 ```sh
-cp -R page-templates/zen-design <folder>
+cp -R planning/ideas/zen-design <folder>
 zen pane open <folder>/index.html --split right
 ```
+
+Copy it into a folder that does not exist yet, beside the pages `zen page list` prints, so a clean build does not delete
+it. Edit the copy, and keep one page per piece of work. Change the canvas here only for a change every later page should
+get.
 
 The first session's voice composer is on the `spec/zen-sketch` branch, in `specs/zen-sketch/components.jsx`.
 

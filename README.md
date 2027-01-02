@@ -205,9 +205,9 @@ bin/run
 - [`docs/control-protocol.md`](docs/control-protocol.md) is the wire contract `zen` speaks, for
   writing your own client.
 - [`docs/architecture.md`](docs/architecture.md) is how the app fits together.
-- [`docs/swift-conventions.md`](docs/swift-conventions.md) collects the AppKit traps that cost us a
+- [`apps/macos/docs/swift-conventions.md`](apps/macos/docs/swift-conventions.md) collects the AppKit traps that cost us a
   release each.
-- [`docs/releasing.md`](docs/releasing.md) is how a build gets released, and
+- [`apps/macos/docs/releasing.md`](apps/macos/docs/releasing.md) is how a build gets released, and
   [`docs/release-notes/`](docs/release-notes) holds the notes for every version.
 
 ## Contributing

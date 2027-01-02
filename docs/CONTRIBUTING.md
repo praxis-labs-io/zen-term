@@ -184,7 +184,7 @@ do stays below the seam. The protocol grows to hold what the chrome needs from
 **The design system.** The chrome never hardcodes a color: everything resolves from
 `Theme.current`, or it ignores a bring-your-own theme and washes out on a light one.
 Fonts, sizes, radii, shadows and durations come from named tokens. `bin/lint` rejects a
-hardcoded color and most literals. `docs/design-system.md` has the roles, the tokens and
+hardcoded color and most literals. [`core/docs/design-system.md`](../core/docs/design-system.md) has the roles, the tokens and
 the rules for using them.
 
 **One copy of each shared rule.** A rule both apps need, such as an order, a name or a
@@ -199,7 +199,7 @@ blocking I/O on the main queue. The chrome is the product and a stalled main
 thread is a beachball. Work off-main, hop back to main for the UI update.
 
 [`docs/architecture.md`](architecture.md) is the full picture.
-[`docs/swift-conventions.md`](swift-conventions.md) is the AppKit traps past what
+[`apps/macos/docs/swift-conventions.md`](../apps/macos/docs/swift-conventions.md) is the AppKit traps past what
 a linter catches: read it before touching window sizing, event routing, layers,
 config live-apply, or interaction tests.
 
@@ -301,8 +301,8 @@ direction, and `planning/research/` and `planning/evals/` hold dated reports.
 | a config key or default | `docs/config/config` |
 | a keyboard shortcut | `docs/config/config` |
 | how a subsystem fits together | `docs/architecture.md` |
-| an AppKit trap you hit | `docs/swift-conventions.md`, add to it |
-| a dependency or bundled resource | `docs/third-party-notices.md` |
+| an AppKit trap you hit | `apps/macos/docs/swift-conventions.md`, add to it |
+| a dependency or bundled resource | `apps/macos/docs/third-party-notices.md` |
 | a `zen` command or a control socket reply | `docs/control-protocol.md` |
 
 ## Agents

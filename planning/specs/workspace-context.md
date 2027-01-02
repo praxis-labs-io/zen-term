@@ -1,6 +1,6 @@
 # Workspace context and handoffs
 
-Exploratory detail for the [shared workspace plan](workspaces.md). This proposes a direction and a first vertical slice, not an approved epic or a shipped contract.
+**On hold** through step 7 of the [house move](house-move.md). Exploratory detail for the [shared workspace plan](workspaces.md). This proposes a direction and a first vertical slice, not an approved epic or a shipped contract.
 
 ## Proposition
 

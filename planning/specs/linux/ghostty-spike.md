@@ -13,7 +13,7 @@ Tested on native x86_64 Wayland (Omarchy Linux 7.3.10-4, Hyprland 0.57.2, `Mesa 
 
 ## Remaining unproven work from this spike
 
-Phase 0 follow-up on `omakase-desk` (28 December 2026, AMD Radeon Vega, `spike/linux-phase-0`) closed the AMD DMA-BUF, fractional scaling (`1x`, `1.5x`, `1.6x`, `2x`), headless GDK/IME, and two-month pin rebase (`7141f98deb`) checks. See [desk-handoff.md](desk-handoff.md) for the recorded measurements and commands.
+Phase 0 follow-up on `omakase-desk` (28 December 2026, AMD Radeon Vega, `spike/linux-phase-0`) closed the AMD DMA-BUF, fractional scaling (`1x`, `1.5x`, `1.6x`, `2x`), headless GDK/IME, and two-month pin rebase (`7141f98deb`) checks.
 
 Remaining checks before committing to full Linux rollout:
 
