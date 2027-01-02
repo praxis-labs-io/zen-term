@@ -1,10 +1,10 @@
 # Agent work
 
-**Not started. Kept as an idea on 2027-01-01.** The plan was written on 2026-12-06, and nothing in it was built.
+**Still being worked out, as of 2027-01-02.** The plan was written on 2026-12-06, and nothing in it was built.
 
-**Why it stopped:** not recorded. The house move keeps it as an idea and gives no reason.
+**Still open:** what it should be. The decisions below may change.
 
-**What would restart it:** not recorded either. It is a new Mac feature, and those wait until Linux has 10 or fewer commands pending. Check every file and line it names before you build from it, because the code has moved since.
+**What it waits for:** a settled plan. It is also a new Mac feature, and those wait until Linux has 10 or fewer commands pending. Check every file and line it names before you build from it, because the code has moved since.
 
 The plan for the Agent work epic. An agent's work is the pull requests, test runs, builds, dev servers and links it produces. ZenTerm shows that work under the agent in the sidebar, in the pane header, in a work card and in toasts.
 

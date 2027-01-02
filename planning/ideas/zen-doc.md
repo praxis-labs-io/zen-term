@@ -2,9 +2,9 @@
 
 **Partly shipped. The rest isn't scheduled, as of 2027-01-01.** The note dates from 2026-12-24. Since then `zen page new` starts a page from a template, and `zen page list` shows the ones a workspace keeps in `~/.zenterm`. Saving a page for any agent to use again in another repo was never built.
 
-**Why it stopped:** not recorded.
+**Why it stopped:** the rest is planned in the [workspaces spec](../specs/workspaces.md), where a person saves a page as a template and uses it in any workspace.
 
-**What would restart it:** not recorded either. The idea rests on the first open question, whether a different agent can use a saved page well. That is untested, so test it before you build.
+**What would restart it:** that spec, which is on hold. The idea rests on the first open question, whether a different agent can use a saved page well. That is untested, so test it before you build.
 
 Your agents build the views you work from, and you keep the ones you like.
 

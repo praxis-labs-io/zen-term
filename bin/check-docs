@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Fails when a guide is too long, a doc names a missing file or a ticket, has no link or sits in no listed folder, or an
-# idea does not say why it stopped. bin/lint runs it on a whole-tree run, beside the copy rules for the same docs.
+# idea does not say why it stopped or what is still open. bin/lint runs it on a whole-tree run, beside the copy rules for the same docs.
 import os
 import re
 import subprocess
@@ -29,7 +29,7 @@ BARE_FILE = re.compile(r"[\w.+-]+\.(?:swift|rs|mjs|md)")
 TICKET = re.compile(r"\bZEN-\d+")
 LISTED_FOLDER = re.compile(r"`([^`]+)/`")
 STATUS = re.compile(r"\*\*[^*]*\b\d{4}-\d{2}-\d{2}\b")
-REASON = re.compile(r"^\*\*Why it stopped:\*\*(?: *\S|\n+(?!\*\*)\S)", re.MULTILINE)
+REASON = re.compile(r"^\*\*(?:Why it stopped|Still open):\*\*(?: *\S|\n+(?!\*\*)\S)", re.MULTILINE)
 
 
 def folder_of(path):
@@ -141,7 +141,7 @@ class Docs:
                 if not STATUS.match(opening.partition("\n\n")[2]):
                     yield "{} does not open with its status and date: start it with a line such as **Parked on 2027-01-31.**".format(path)
                 if not REASON.search(opening):
-                    yield "{} does not say why it stopped: add a **Why it stopped:** line before its first section.".format(path)
+                    yield "{} does not say where it stands: add a **Why it stopped:** line before its first section, or **Still open:** for one being worked out.".format(path)
 
     def tickets(self):
         for path, text in self.text.items():

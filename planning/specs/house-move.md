@@ -115,7 +115,7 @@ ZenTerm changed Ghostty through 10 patch files that each build applied. Each one
 
 `docs/config` keeps its path, so the website keeps working. The repo is public, so `planning/` is separate but not private.
 
-**Ideas get a folder.** `planning/ideas/` holds work worth coming back to. Each one opens with its status, the date, why it stopped and what would restart it. `ROADMAP.md` links to the folder.
+**Ideas get a folder.** `planning/ideas/` holds work worth coming back to. Each one opens with its status, the date, and why it stopped or what is still open. `ROADMAP.md` links to the folder.
 
 ### The rules
 
@@ -190,7 +190,7 @@ These ship in the docs pull request, so the docs pass them on the first day.
 | Names | A guide or reference doc names a file that doesn't exist. Specs, ideas, release notes, evals and research are exempt, since they name future or past files |
 | Index | A doc isn't linked from the guide that owns it. The folder table in root `AGENTS.md` covers release notes and the folders in `planning/` |
 | Place | A doc sits outside the folders listed in root `AGENTS.md`. License notices, page recipes, test fixtures and agent skills are exempt |
-| Ideas | A file in `planning/ideas/` has no status, date or reason it stopped |
+| Ideas | A file in `planning/ideas/` has no status or date, or doesn't say why it stopped or what is still open |
 | No tickets | A guide or reference doc contains a ticket number |
 | Copy | The rules `bin/lint` already has, now covering every guide |
 

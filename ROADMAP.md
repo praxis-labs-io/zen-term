@@ -36,4 +36,4 @@ Where ZenTerm stands now, what to assume while you work, and what is on hold. Th
 | [Counting installations](planning/specs/installation-adoption.md) | new Mac features to start again. Only the spec exists |
 | [Terminals on a machine with no app](planning/specs/placing-terminals.md) | somebody to take it. Two bugs are open |
 
-[Ideas](planning/ideas) have nothing scheduled. Each one says why it stopped.
+[Ideas](planning/ideas) have nothing scheduled. Each one says why it stopped, or what is still open.
