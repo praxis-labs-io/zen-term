@@ -5,6 +5,7 @@ import PaneKit
 import ServerKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -52,14 +53,10 @@ struct PageParentTests {
         let page = handle(40, stored.pageRecord().followingParent { $0 == Self.parent ? token : nil })
 
         #expect(page.record.parent == token)
-        let scope = try #require(
-            PageCallerScope(
-                caller: ControlCaller(pane: token, cwd: nil), agentAtOrAbove: { _ in Self.agent },
-                parentOf: { _ in nil }))
+        let reach = PageReach(caller: Int64(token), agent: Self.agent, parents: [:])
+        let owner = PageOwner(agent: stored.page?.agentID, opener: page.record.parent.map(Int64.init))
         for command in [ControlCommand.pageRead, .pageNavigate, .paneClose] {
-            let refusal = scope.refusal(
-                of: command, owner: .init(agentID: stored.page?.agentID, opener: page.record.parent))
-            #expect(refusal == nil, "the agent lost its page: \(command)")
+            #expect(!reach.refuses(command, pageOf: owner), "the agent lost its page: \(command)")
         }
         #expect(WindowControlCoordinator.closingPages(ofEnded: [Self.parent], pages: [page]) == [40])
         let saved = Doc.Terminal(cwd: "/", record: page.record, page: Doc.Page(url: "", token: 40))

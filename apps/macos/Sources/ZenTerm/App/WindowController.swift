@@ -1351,7 +1351,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func panes(childOf parent: Int) -> [(tab: TabID, pane: PaneHandle)] { controlCoordinator.panes(childOf: parent) }
 
-    func panes(named name: String) -> [(tab: TabID, pane: PaneHandle)] { controlCoordinator.panes(named: name) }
+    func terminals() -> [(tab: TabID, pane: PaneHandle)] { controlCoordinator.terminals() }
 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {
         controlCoordinator.updateRecord(pane: token, change)

@@ -246,6 +246,11 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(try ended.pane(.name("tests")).address, "t4")
         XCTAssertEqual(try ended.pane(.token(5)).address, "t5")
         XCTAssertThrowsError(try ended.pane(.token(6)))
+        XCTAssertEqual(try ended.pane(.name("tests"), onlyCallers: true).address, "t4")
+        let othersEnded = panes([caller, theirs], caller: "t1")
+        XCTAssertEqual(try othersEnded.pane(.name("tests")).address, "t5")
+        XCTAssertThrowsError(try othersEnded.pane(.name("tests"), onlyCallers: true))
+        XCTAssertEqual(try othersEnded.pane(.name("t5"), onlyCallers: true).address, "t5")
 
         let relaunched = try ServerTerminal.fixture([
             "address": "t8", "parent": "t1", "labels": ["zen.pane": "8", "zen.name": "tests", "zen.parent": "t1"],

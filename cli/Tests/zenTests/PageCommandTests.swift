@@ -61,8 +61,11 @@ final class PageCommandTests: XCTestCase {
         XCTAssertNil(try Page.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
         let own = Self.page(41, name: "preview", parent: 3)
         XCTAssertEqual(try Page.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
-        XCTAssertEqual(try Page.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)?.token, 41)
-        XCTAssertEqual(try Page.find(.name("preview"), in: Self.view([own, terminal(3)]), caller: 3)?.token, 41)
+        XCTAssertThrowsError(try Page.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)) { error in
+            XCTAssertEqual(
+                error as? ZenFailure,
+                .app("2 of your panes are named preview: 9 and 41. Name one by its address. (ambiguous)"))
+        }
     }
 
     func test_aPageNameThatMatchesATerminalAddressIsAmbiguous() {
@@ -96,6 +99,18 @@ final class PageCommandTests: XCTestCase {
         XCTAssertEqual(try Page.find(.name("app"), in: view, caller: 3)?.token, 41)
         XCTAssertEqual(try Page.find(.name("app"), in: view, caller: nil)?.token, 40)
         XCTAssertEqual(try Page.find(.token(41), in: view, caller: nil)?.token, 41)
+    }
+
+    func test_aCloseFindsByNameOnlyAPageTheCallerOpened() {
+        let view = Self.view([Self.page(40, name: "docs", parent: 7), Self.page(41, name: "app", parent: 3)])
+
+        XCTAssertEqual(try Page.find(.name("app"), for: .paneClose, in: view, caller: 3)?.token, 41)
+        XCTAssertEqual(try Page.find(.token(40), for: .paneClose, in: view, caller: 3)?.token, 40)
+        XCTAssertThrowsError(try Page.find(.name("docs"), for: .paneClose, in: view, caller: 3)) { error in
+            XCTAssertEqual(
+                error as? ZenFailure,
+                .app("You started no pane named docs. Pane 40 has that name. Name it by its address. (refused)"))
+        }
     }
 
     func test_aTerminalPaneIsNoPage() {

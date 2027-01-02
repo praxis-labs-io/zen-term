@@ -46,7 +46,4 @@ struct RunningWorkspace: Equatable {
             }
         }
     }
-
-    // A folder address names a workspace on this Mac.
-    func sits(at path: String) -> Bool { machine == nil && folder.standardizedFileURL.path == path }
 }

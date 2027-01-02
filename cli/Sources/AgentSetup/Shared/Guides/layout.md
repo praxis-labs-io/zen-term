@@ -19,6 +19,7 @@
   see `zen guide pages`.
 - A terminal address is `t7` here or `air/t7` as this machine reaches it on
   `air`. Pane targets also accept a name (`tests`) or a numeric token (`31`).
+  Close, send, keys and interrupt take a name only for a pane you started.
   Use the token for a page or any pane without an address.
 - A tab is `w1.t3`. A workspace is its folder (starting with `/`, `~` or `.`)
   or its title.

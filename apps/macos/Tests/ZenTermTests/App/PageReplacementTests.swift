@@ -1,6 +1,7 @@
 import ControlProtocol
 import TabKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -37,18 +38,17 @@ struct PageReplacementTests {
 
     private struct Held {
         let token: Int
-        var owner: PageCallerScope.Ownership?
+        var owner: PageOwner?
     }
 
     private var terminal: Held { Held(token: shell) }
 
     private func page(agent: String? = nil, parent: Int?) -> Held {
-        Held(token: 40, owner: PageCallerScope.Ownership(agentID: agent, opener: parent))
+        Held(token: 40, owner: PageOwner(agent: agent, opener: parent.map(Int64.init)))
     }
 
-    private func scope(of caller: Int, agent: String) -> PageCallerScope? {
-        PageCallerScope(
-            caller: ControlCaller(pane: caller, cwd: nil), agentAtOrAbove: { _ in agent }, parentOf: { _ in nil })
+    private func reach(of caller: Int, agent: String) -> PageReach {
+        PageReach(caller: Int64(caller), agent: agent, parents: [:])
     }
 
     private func stakes(running title: String?) -> CloseStakes {
@@ -60,7 +60,7 @@ struct PageReplacementTests {
 
     private func refusal(
         _ held: Held, in place: Place, caller: ControlCaller?, force: Bool = false,
-        pane: ControlAddress.Pane? = nil, scope: PageCallerScope? = nil, inCallersTab: Bool = true,
+        pane: ControlAddress.Pane? = nil, reach: PageReach? = nil, inCallersTab: Bool = true,
         running: String? = nil
     ) -> ControlError? {
         let request = ControlRequest(
@@ -68,7 +68,7 @@ struct PageReplacementTests {
         return PageReplacement(
             held: held.token, owner: held.owner, container: SinglePaneContainer(tab: TabID(1), drawer: place.edge),
             request: request
-        ).refusal(scope: scope, inCallersTab: inCallersTab, stakes: { stakes(running: running) })
+        ).refusal(reach: reach, inCallersTab: inCallersTab, stakes: { stakes(running: running) })
     }
 
     private let neighbor = ControlCaller(pane: 5, cwd: nil)
@@ -121,23 +121,23 @@ struct PageReplacementTests {
 
     @Test(arguments: Place.allCases, [false, true])
     func anAgentReplacesOnlyAPageItReaches_andLearnsOfAnotherOnlyInItsOwnTab(_ place: Place, force: Bool) {
-        let agent = scope(of: 5, agent: "server/t3")
+        let agent = reach(of: 5, agent: "server/t3")
         let others = page(agent: "server/t6", parent: 6)
 
-        let taken = refusal(others, in: place, caller: neighbor, force: force, scope: agent)
+        let taken = refusal(others, in: place, caller: neighbor, force: force, reach: agent)
         #expect(taken?.code == .refused)
         #expect(
             taken?.message
                 == "A page this pane can't replace holds \(place.name). Open yours with --tab in place of \(place.flag)."
         )
 
-        let hidden = refusal(others, in: place, caller: neighbor, force: force, scope: agent, inCallersTab: false)
+        let hidden = refusal(others, in: place, caller: neighbor, force: force, reach: agent, inCallersTab: false)
         #expect(hidden?.code == .notFound)
         #expect(hidden?.message == "No page answers to that address.")
 
         let own = page(agent: "server/t3", parent: 5)
-        #expect(refusal(own, in: place, caller: neighbor, force: force, scope: agent) == nil)
-        #expect(refusal(others, in: place, caller: neighbor, force: force) == nil, "a shell caller has no scope")
+        #expect(refusal(own, in: place, caller: neighbor, force: force, reach: agent) == nil)
+        #expect(refusal(others, in: place, caller: neighbor, force: force) == nil, "a shell caller has no reach limit")
     }
 
     @Test(arguments: [

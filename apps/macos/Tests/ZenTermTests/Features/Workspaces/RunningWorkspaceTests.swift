@@ -36,12 +36,4 @@ struct RunningWorkspaceTests {
         #expect(listed.map(\.machine) == [nil, "air", "air", "air"])
         #expect(listed.map(\.isConfigured) == [true, true, false, false])
     }
-
-    @Test func aFolderAddress_namesOnlyTheWorkspaceOnThisMac() {
-        let workspaces = [workspace(1, on: "air"), workspace(2, on: nil)]
-        let listed = RunningWorkspace.listed(
-            in: WorkspaceOrder(workspaces, machines: listed("air")), of: workspaces, window: 1)
-
-        #expect(listed.filter { $0.sits(at: folder.path) }.map(\.id) == [WorkspaceID(raw: 2)])
-    }
 }

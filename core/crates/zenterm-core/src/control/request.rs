@@ -406,6 +406,7 @@ impl<'de> Deserialize<'de> for PageViewport {
 }
 
 /// Pane address carried on the wire: an integer token or a single-line pane name.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PaneAddress {
     Token(i64),
