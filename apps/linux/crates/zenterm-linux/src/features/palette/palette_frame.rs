@@ -8,7 +8,7 @@ use zenterm_core::tokens::{Border, Modal, WindowMetrics};
 const FULL_HEIGHT: i32 =
     SEARCH_ROW_HEIGHT + Border::WIDTH + MAX_LIST_HEIGHT + Border::WIDTH + FOOTER_HEIGHT;
 // The most of its area a card fills: `ModalShell.fillFraction` on the Mac.
-const FILL_FRACTION: f64 = 0.92;
+pub(crate) const FILL_FRACTION: f64 = 0.92;
 
 /// The card's frame in an area `width` by `height`, as `(x, y, width, tallest)`: centered across at the palette's
 /// width or the fill fraction, its top where a full card would center, and its bottom no nearer the area's edge than
@@ -24,6 +24,19 @@ fn frame(width: i32, height: i32) -> (i32, i32, i32, i32) {
         card,
         tallest.round() as i32,
     )
+}
+
+/// The area of `frame` that floats and modals center in: the window's width inside its gutters by `canvas`'s height.
+pub(crate) fn float_area(frame: &gtk4::Overlay, canvas: &gtk4::Stack) -> Option<gdk::Rectangle> {
+    let bounds = canvas.compute_bounds(frame)?;
+    let gutter = WindowMetrics::WINDOW_GUTTER;
+    let (top, height) = (bounds.y() as i32, bounds.height() as i32);
+    Some(gdk::Rectangle::new(
+        gutter,
+        top,
+        frame.width() - 2 * gutter,
+        height,
+    ))
 }
 
 impl Palette {
@@ -43,18 +56,15 @@ impl Palette {
             if !is(&layer) && !is(&card) {
                 return None;
             }
-            let bounds = canvas.upgrade()?.compute_bounds(frame)?;
-            let gutter = WindowMetrics::WINDOW_GUTTER;
-            let (top, height) = (bounds.y() as i32, bounds.height() as i32);
-            let width = frame.width() - 2 * gutter;
+            let area = float_area(frame, &canvas.upgrade()?)?;
             if is(&layer) {
                 return Some(gdk::Rectangle::new(0, 0, frame.width(), frame.height()));
             }
-            let (x, y, card, tallest) = self::frame(width, height);
+            let (x, y, card, tallest) = self::frame(area.width(), area.height());
             let natural = child.measure(gtk4::Orientation::Vertical, card).1;
             Some(gdk::Rectangle::new(
-                gutter + x,
-                top + y,
+                area.x() + x,
+                area.y() + y,
                 card,
                 natural.min(tallest),
             ))

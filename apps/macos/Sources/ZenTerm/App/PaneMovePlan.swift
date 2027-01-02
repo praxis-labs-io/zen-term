@@ -1,6 +1,9 @@
 import PaneKit
 import TabKit
 
+import struct ZenTermCore.CloseStakes
+import enum ZenTermCore.LastPaneMove
+
 struct PaneMovePlan: Equatable {
     struct Pane: Equatable {
         var token: Int

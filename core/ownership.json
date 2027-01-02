@@ -200,20 +200,18 @@
       "ticket": "ZEN-1607",
       "rule": "Pane families and what a close stops",
       "core": "close_stakes",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "apps/macos/Sources/ZenTerm/App/CloseWarning.swift": [
           "stopsOutsideServer",
-          "closeKeepingServerPanes"
+          "closeKeepingServerPanes",
+          "message"
         ],
         "apps/macos/Sources/ZenTerm/App/FamilyStakes.swift": [
           "FamilyStakes"
         ],
         "apps/macos/Sources/ZenTerm/App/AgentLineage.swift": [
           "AgentLineage"
-        ],
-        "apps/macos/Sources/ZenTerm/Features/Panes/PaneRecord.swift": [
-          "PaneRecord"
         ],
         "apps/macos/Sources/ZenTerm/App/LastPaneMove.swift": [
           "LastPaneMove"
@@ -655,6 +653,9 @@
         "apps/macos/Sources/TerminalKit/TerminalServer.swift": [
           "attachRefusalEndedForGood",
           "confirmsEnd"
+        ],
+        "apps/macos/Sources/ZenTerm/Features/Panes/PaneRecord.swift": [
+          "PaneRecord"
         ]
       },
       "linux": {
@@ -1324,14 +1325,7 @@
       "rule": "What ending a program also stops, and how the warning says it",
       "core": "close_stakes",
       "state": "pending",
-      "mac": {
-        "apps/macos/Sources/ZenTerm/App/CloseWarning.swift": [
-          "message"
-        ],
-        "apps/macos/Sources/ZenTerm/App/FamilyStakes.swift": [
-          "FamilyStakes"
-        ]
-      },
+      "mac": {},
       "linux": {},
       "bridge": {
         "bridge/row-actions.mjs": [
@@ -1423,7 +1417,8 @@
     "apps/ios/ZenTerm/RunningList.swift": "the shape of the list the bridge sends",
     "apps/ios/ZenTerm/ScreenGrid.swift": "the shape of a full-screen program's screen the bridge sends",
     "apps/ios/ZenTerm/TerminalAction.swift": "the shape of an action and its answer",
-    "apps/ios/ZenTerm/TerminalScreen.swift": "the shape of a terminal's screen and prompt the bridge sends"
+    "apps/ios/ZenTerm/TerminalScreen.swift": "the shape of a terminal's screen and prompt the bridge sends",
+    "apps/linux/crates/zenterm-linux/src/control/closing.rs": "lists this window's panes, with what zen-server and its reports say of each, for the core's close rules"
   },
   "mixed": {
     "apps/linux/crates/zenterm-linux/src/features/palette/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",

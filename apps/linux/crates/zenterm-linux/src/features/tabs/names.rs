@@ -51,6 +51,12 @@ impl<'a> Names<'a> {
         self.reports.parent_label(address)
     }
 
+    /// The program in front in the terminal at `address`, `None` at a prompt.
+    pub fn running_program(&self, address: &str) -> Option<String> {
+        let front = self.reports.get(address)?.foreground.as_ref()?;
+        naming::running_program(&foreground_facts(front))
+    }
+
     /// `update` as `pane` shows it: done once an agent the person started has only its commands left to run.
     pub fn shown(&self, shell: &Shell, pane: i64, update: Update) -> Update {
         match update {

@@ -1339,7 +1339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let restore = onboarding.onQuitCancel(in: key)
         key.window.makeKeyAndOrderFront(nil)
         key.forms.presentConfirm(
-            CloseWarning.quitEndingPrograms, scope: .window,
+            CloseWarning.prompt(keeping: .quitEndingThem), scope: .window,
             onConfirm: { [weak self] in
                 self?.endsProgramsAtQuit = true
                 self?.quitAsker = origin
@@ -1404,7 +1404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             ? CloseWarning.quit(
                 tabCount: tabCount, windowCount: windows.count,
                 naming: windows.count == 1 ? key.runningNamesInWindow() : [])
-            : CloseWarning.quitKeepingServerPanes
+            : CloseWarning.prompt(keeping: .quit)
         let restore = onboarding.onQuitCancel(in: key)
         key.window.makeKeyAndOrderFront(nil)
         key.forms.presentConfirm(

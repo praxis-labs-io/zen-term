@@ -191,7 +191,7 @@ struct AgentPickerOverlayTests {
         let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         picker.activateRow(at: 1)
         #expect(press(.command(.closePane), in: picker))
-        picker.presentConfirm(CloseWarning.prompt(closing: .tab)) {}
+        picker.presentConfirm(CloseWarning.prompt(closing: .tab(running: true))) {}
 
         picker.show(Array(family.dropLast()), machines: [], onScreen: nil)
         #expect(picker.confirm.card != nil)

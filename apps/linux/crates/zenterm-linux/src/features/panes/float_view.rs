@@ -6,6 +6,7 @@ use super::{
 };
 use crate::chrome::{
     brand::Brand,
+    confirm::Subject,
     refusals::OpenFloat,
     state::{Effect, Page, Slot},
     window::Window,
@@ -134,14 +135,30 @@ impl Window {
         if !float {
             return self.pane_action(pane, Action::Command(C::ClosePane));
         }
-        let space = self.shell.borrow().place_of(pane).map(|(space, _)| space);
-        let gated = crate::features::machines::offline_gate::OfflineAction::CloseFloat;
-        let refused = space.and_then(|space| self.shell.borrow().offline_refusal(space, gated));
-        if let Some(refusal) = refused {
-            return self.apply(Effect::Refused(refusal));
+        if self.float_refused(pane) || self.asks_to_close(Subject::Pane(pane)) {
+            return;
+        }
+        self.end_float(pane)
+    }
+
+    /// Ends the program in float pane `pane` unless its machine is offline.
+    pub(crate) fn end_float(self: &Rc<Self>, pane: i64) {
+        if self.float_refused(pane) {
+            return;
         }
         self.shell.borrow_mut().close_floats(&[pane]);
         self.refresh()
+    }
+
+    fn float_refused(self: &Rc<Self>, pane: i64) -> bool {
+        let space = self.shell.borrow().place_of(pane).map(|(space, _)| space);
+        let gated = crate::features::machines::offline_gate::OfflineAction::CloseFloat;
+        let refused = space.and_then(|space| self.shell.borrow().offline_refusal(space, gated));
+        let keeps = refused.is_some();
+        if let Some(refusal) = refused {
+            self.apply(Effect::Refused(refusal))
+        }
+        keeps
     }
 
     /// The program at `address` left the front: when an agent ran in its pane, closes the floats it leaves with no

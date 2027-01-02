@@ -182,8 +182,8 @@ struct ControlResponder {
             guard let stakes = place.window.closeStakes(workspace: place.id),
                 let name = place.window.listing(of: place.id)?.title
             else { return .failure(ControlError(.notFound, "That workspace is gone.")) }
-            if stakes.needsForce, request.args.force != true {
-                return .failure(stakes.refusal(closing: "workspace \(name)"))
+            if request.args.force != true, let refusal = stakes.refusal(closing: "workspace \(name)") {
+                return .failure(refusal)
             }
             place.window.removeWorkspace(place.id, by: .agent)
             return .success(NoPayload())
@@ -213,9 +213,9 @@ struct ControlResponder {
             guard let stakes = place.window.closeStakes(tab: place.id) else {
                 return .failure(ControlError(.notFound, "That tab is gone."))
             }
-            if stakes.needsForce, request.args.force != true {
-                let address = ControlAddress.tab(window: place.window.windowID, tab: place.id.raw)
-                return .failure(stakes.refusal(closing: "tab \(address)"))
+            let address = ControlAddress.tab(window: place.window.windowID, tab: place.id.raw)
+            if request.args.force != true, let refusal = stakes.refusal(closing: "tab \(address)") {
+                return .failure(refusal)
             }
             place.window.removeTab(place.id, by: .agent)
             return .success(NoPayload())

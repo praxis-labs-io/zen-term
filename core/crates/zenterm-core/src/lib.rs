@@ -1,5 +1,6 @@
 pub mod agents;
 mod characters;
+pub mod close_stakes;
 pub mod commands;
 pub mod config;
 pub mod config_text;

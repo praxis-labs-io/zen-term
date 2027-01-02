@@ -1,4 +1,5 @@
 use super::{
+    confirm::{self, Confirm},
     css::{self, IconButtonSize},
     keycap,
     notices::Notices,
@@ -8,6 +9,7 @@ use super::{
     store::{self, LayoutStore, LocalStore},
     terminals::{self, Fact, Status, TerminalReports},
 };
+use crate::control::scene::{Binding, Scene};
 use crate::features::machines::machine_appearance::{self, MachineAppearances};
 use crate::features::{
     agents::attention::{AgentState, AttentionTracker},
@@ -107,6 +109,7 @@ pub struct Window {
     pub(crate) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
     pub(crate) palette: Palette,
+    pub(super) confirm: Confirm,
     toggles: RefCell<Vec<(Toggle, gtk4::Button)>>,
 }
 
@@ -452,6 +455,7 @@ impl Window {
         body.append(&layer);
         let notices = Notices::over(&frame);
         palette.mount(&frame, &stack);
+        let confirm = Confirm::over(&frame, &stack);
         let tools = gtk4::Box::new(Horizontal, Spacing::S4);
         tools.add_css_class("bar");
         body.append(&tools);
@@ -517,6 +521,7 @@ impl Window {
             spin: Rc::default(),
             seen_tab: Cell::new(None),
             palette,
+            confirm,
             toggles: RefCell::default(),
         });
         let weak = Rc::downgrade(&ui);
@@ -529,6 +534,7 @@ impl Window {
         crate::features::tool_floats::tool_float_view::layer(&ui);
         ui.toolbar();
         palette_input::connect(&ui);
+        Confirm::connect(&ui);
         ui.keys(&window);
         ui.watch_config();
         ui.reload(true);
@@ -979,6 +985,7 @@ impl Window {
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.settle_confirm();
         self.show_tool_cards();
         self.build_tool_buttons();
         self.show_toggles();
@@ -1192,6 +1199,28 @@ impl Window {
         let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
         read(&Names::new(&terminals, &attention))
     }
+    /// Runs `work` on the shell, with what the app last heard of each terminal and agent. `bound` has the token and
+    /// terminal of each mounted pane.
+    pub(crate) fn with_scene<R>(
+        &self,
+        bound: &HashMap<i64, Binding>,
+        work: impl FnOnce(&mut Scene) -> R,
+    ) -> R {
+        let rect = self.rect();
+        let drawn = rect.width > 0. && rect.height > 0.;
+        let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
+        work(&mut Scene {
+            shell: &mut self.shell.borrow_mut(),
+            bound,
+            names: Names::new(&terminals, &attention),
+            agents: &self.live_agents.borrow(),
+            size: match drawn {
+                true => (rect.width, rect.height),
+                false => (1100., 720.),
+            },
+            changes: vec![],
+        })
+    }
     // A title can change many times a second, so each label changes in place and nothing is rebuilt.
     pub(crate) fn show_names(self: &Rc<Self>) {
         let Ok(shell) = self.shell.try_borrow() else {
@@ -1257,6 +1286,9 @@ impl Window {
         }
     }
     pub(crate) fn grab(&self) {
+        if self.confirm.grab() {
+            return;
+        }
         if self.palette.kind().is_some() {
             self.palette.entry().grab_focus();
             return;
@@ -1405,11 +1437,12 @@ impl Window {
             self.notices.read_out(&notice_font_size(size))
         }
     }
-    fn dispatch(&self, action: Action) -> Effect {
+    fn dispatch(self: &Rc<Self>, action: Action) -> Effect {
         let (rect, float) = (self.rect(), self.open_float());
         let refused = refusal(&self.shell.borrow(), &action, rect, float);
         match refused {
             Some(notice) => Effect::Refused(notice),
+            None if self.asks_before(&action) => Effect::Render,
             None => self.shell.borrow_mut().dispatch(action, rect),
         }
     }
@@ -1487,7 +1520,7 @@ impl Window {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            if palette::key(&ui, key, flags) {
+            if confirm::key(&ui, key, code) || palette::key(&ui, key, flags) {
                 return glib::Propagation::Stop;
             }
             let field = RootExt::focus(&ui.window()).filter(|w| w.is::<gtk4::Editable>());
@@ -1526,6 +1559,12 @@ impl Window {
             }
             ui.apply(effect);
             glib::Propagation::Stop
+        });
+        let weak = Rc::downgrade(self);
+        keys.connect_key_released(move |_, _, code, _| {
+            if let Some(ui) = weak.upgrade() {
+                ui.confirm.released(code)
+            }
         });
         window.add_controller(keys)
     }

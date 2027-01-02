@@ -25,15 +25,23 @@ import WorktreeKit
                         ("Drawer, program", CloseWarning.prompt(closing: .drawer(running: "npm"), naming: [])),
                         ("Drawer, cascaded", CloseWarning.prompt(closing: .idleDrawer, alsoClosing: ["preview"])),
                         ("Float, program", CloseWarning.prompt(closing: .float(running: "htop"), naming: [])),
-                        ("Tab", CloseWarning.prompt(closing: .tab, naming: running)),
+                        ("Tab", CloseWarning.prompt(closing: .tab(running: true), naming: running)),
                         ("Tab, cascaded", CloseWarning.prompt(closing: .tab(running: false), alsoClosing: ["preview"])),
-                        ("Workspace", CloseWarning.prompt(closing: .workspace("zen-term"), naming: running)),
+                        (
+                            "Workspace",
+                            CloseWarning.prompt(
+                                closing: .workspace(name: "zen-term", running: true), naming: running)
+                        ),
                         (
                             "Workspace, cascaded",
                             CloseWarning.prompt(
-                                closing: .workspace("zen-term", running: false), alsoClosing: ["preview"])
+                                closing: .workspace(name: "zen-term", running: false), alsoClosing: ["preview"])
                         ),
-                        ("Window", CloseWarning.prompt(closing: .window, naming: running, closingOtherWindows: 1)),
+                        (
+                            "Window",
+                            CloseWarning.prompt(
+                                closing: .window(running: true), naming: running, closingOtherWindows: 1)
+                        ),
                         ("Last pane", CloseWarning.prompt(closing: .lastPane(running: false), naming: [])),
                         ("Last pane, running", CloseWarning.prompt(closing: .lastPane(running: true), naming: running)),
                         ("Last tab", CloseWarning.prompt(closing: .lastTab(running: false), naming: [])),
@@ -46,19 +54,19 @@ import WorktreeKit
                         ("Quit, one tab", CloseWarning.quit(tabCount: 1, windowCount: 1, naming: [])),
                         ("Quit, tabs", CloseWarning.quit(tabCount: 4, windowCount: 1, naming: running)),
                         ("Quit, windows", CloseWarning.quit(tabCount: 6, windowCount: 2, naming: running)),
-                        ("Quit, keeping server panes", CloseWarning.quitKeepingServerPanes),
-                        ("Quit and end programs", CloseWarning.quitEndingPrograms),
+                        ("Quit, keeping server panes", CloseWarning.prompt(keeping: .quit)),
+                        ("Quit and end programs", CloseWarning.prompt(keeping: .quitEndingThem)),
                         (
                             "Close window, keeping server panes",
-                            CloseWarning.closeKeepingServerPanes(pointsToMenuBar: false)
+                            CloseWarning.prompt(keeping: .closeWindow(pointsToMenuBar: false))
                         ),
                         (
                             "Close window, first time keeping programs",
-                            CloseWarning.firstCloseKeepingPrograms
+                            CloseWarning.prompt(keeping: .firstCloseWindow)
                         ),
                         (
                             "Close window, first time keeping programs and stopping others",
-                            CloseWarning.closeKeepingServerPanes(pointsToMenuBar: true)
+                            CloseWarning.prompt(keeping: .closeWindow(pointsToMenuBar: true))
                         ),
                     ]),
                 section(
