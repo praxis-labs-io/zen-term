@@ -205,12 +205,13 @@ test('an iPhone file that copies a rule fails when it grows', () => {
   assertFails(root, /Theme\.swift grew from 5 lines of non-test code on its merge base to 6.*copies a rule of core module naming.*a rule into bridge\//);
 });
 
-test('a new iPhone file that draws nothing fails unless it is listed, and a view or a shape passes', () => {
+test('a new iPhone file that draws nothing fails unless it is listed, and a view, a shape or a transition passes', () => {
   const root = fixture();
   write(root, {
     [`${ios}/Arrival.swift`]: 'import UIKit\n\n// A View asks this.\nfunc hasArrived(_ text: String) -> Bool { text == "View" }\n',
     [`${ios}/Dot.swift`]: 'import SwiftUI\n\nstruct Dot: View {\n    var body: some View { Circle() }\n}\n',
     [`${ios}/Tail.swift`]: 'import SwiftUI\n\nstruct Tail: Shape {\n    func path(in rect: CGRect) -> Path { Path(rect) }\n}\n',
+    [`${ios}/Arrives.swift`]: 'import SwiftUI\n\nextension AnyTransition {\n    static var arrives: AnyTransition { .opacity }\n}\n',
   });
   const { status, stderr } = runCheck(root);
   assert.equal(status, 1);
