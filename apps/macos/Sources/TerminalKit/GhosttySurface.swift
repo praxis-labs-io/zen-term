@@ -158,7 +158,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         if let theme = config.theme { externalIO?.themed(theme) }
         lastBehavior = config.behavior ?? .default
         lastFontSize = config.fontSize ?? config.theme?.fontSize
-        hostView.scrollMultiplier = (config.behavior ?? .default).scrollMultiplier
+        hostView.scroller.multiplier = (config.behavior ?? .default).scrollMultiplier
 
         paneFocused = hostView.window?.firstResponder === hostView
         isAppActive = NSApp.isActive
@@ -187,7 +187,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         lastBehavior = behavior
         GhosttyApp.shared.updateConfig(theme: theme, behavior: behavior)
         applyLayerBacking(theme: theme, behavior: behavior)
-        hostView.scrollMultiplier = behavior.scrollMultiplier
+        hostView.scroller.multiplier = behavior.scrollMultiplier
         syncColorScheme()
         if let surfacePtr { ghostty_surface_refresh(surfacePtr) }
     }
@@ -407,7 +407,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             rows: Int(size.rows),
             cellWidth: CGFloat(size.cell_width_px) / scale,
             cellHeight: CGFloat(size.cell_height_px) / scale,
-            gridInset: GhosttyConfigWriter.gridInset, hiddenTop: hostView.canvas.frame.maxY - hostView.bounds.height)
+            gridInset: GhosttyConfigWriter.gridInset, hiddenTop: hostView.scroller.hiddenTop)
     }
 
     // One row per call: libghostty unwraps soft wraps, so a multi-row read loses row alignment.

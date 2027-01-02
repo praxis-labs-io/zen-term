@@ -1,0 +1,444 @@
+diff --git i/include/ghostty.h w/include/ghostty.h
+index 66651a0d8..48a31cd31 100644
+--- i/include/ghostty.h
++++ w/include/ghostty.h
+@@ -1039,6 +1039,14 @@ typedef struct {
+   bool resized;
+ } ghostty_action_scrollbar_s;
+ 
++// Surface.ScrollPosition, in rows
++typedef struct {
++  uint64_t total;
++  uint64_t top;
++  uint64_t len;
++  double shift;
++} ghostty_surface_scroll_s;
++
+ // renderer.DrawnCursor, in pixels from the surface's top left
+ typedef struct {
+   float x;
+@@ -1330,6 +1338,9 @@ GHOSTTY_API void ghostty_surface_mouse_scroll(ghostty_surface_t,
+                                                  double,
+                                                  double,
+                                                  ghostty_input_scroll_mods_t);
++GHOSTTY_API bool ghostty_surface_scroll_position(ghostty_surface_t,
++                                                 ghostty_surface_scroll_s*);
++GHOSTTY_API void ghostty_surface_scroll_to(ghostty_surface_t, double, bool);
+ GHOSTTY_API void ghostty_surface_mouse_pressure(ghostty_surface_t, uint32_t, double);
+ GHOSTTY_API void ghostty_surface_ime_point(ghostty_surface_t, double*, double*, double*, double*);
+ GHOSTTY_API void ghostty_surface_request_close(ghostty_surface_t);
+diff --git i/src/Surface.zig w/src/Surface.zig
+index 87e173801..a0c35c5d6 100644
+--- i/src/Surface.zig
++++ w/src/Surface.zig
+@@ -3887,6 +3887,62 @@ pub fn scrollCallback(
+     try self.queueRender();
+ }
+ 
++/// The viewport's place in the scrollback, in rows.
++///
++/// Sync with: ghostty_surface_scroll_s
++pub const ScrollPosition = extern struct {
++    total: u64,
++    top: u64,
++    len: u64,
++    shift: f64,
++};
++
++/// Where the viewport is, or null while the wheel belongs to the program.
++pub fn scrollPosition(self: *Surface) ?ScrollPosition {
++    self.renderer_state.lockDemand(global.io());
++    defer self.renderer_state.unlockDemand(global.io());
++    if (!self.scrollsViewport()) return null;
++    const bar = self.io.terminal.screens.active.pages.scrollbar();
++    return .{
++        .total = bar.total,
++        .top = bar.offset,
++        .len = bar.len,
++        .shift = self.renderer_state.scrollShift(),
++    };
++}
++
++/// Put the viewport's top `rows` rows from the top of the scrollback, or from
++/// the viewport's lowest position. The fraction, and anything past either end,
++/// shifts the drawing. Does nothing while the wheel belongs to the program.
++pub fn scrollTo(self: *Surface, rows: f64, from_bottom: bool) !void {
++    {
++        self.renderer_state.lockDemand(global.io());
++        defer self.renderer_state.unlockDemand(global.io());
++        if (!self.scrollsViewport()) return;
++
++        const bar = self.io.terminal.screens.active.pages.scrollbar();
++        const lowest: f64 = @floatFromInt(bar.total -| bar.len);
++        const position = if (from_bottom) lowest + rows else rows;
++        const row = @floor(std.math.clamp(position, 0, lowest));
++        const target: isize = @intFromFloat(row);
++        const delta = target - @as(isize, @intCast(bar.offset));
++        if (row >= lowest) {
++            self.io.terminal.scrollViewport(.bottom);
++        } else if (delta != 0) {
++            self.io.terminal.scrollViewport(.{ .delta = delta });
++        }
++        self.renderer_state.setScrollShift(position - row);
++    }
++
++    try self.queueRender();
++}
++
++/// Precondition: the render_state mutex must be held.
++fn scrollsViewport(self: *const Surface) bool {
++    return !self.isMouseReporting() and
++        self.io.terminal.screens.active_key != .alternate;
++}
++
+ /// This is called when the content scale of the surface changes. The surface
+ /// can then update any DPI-sensitive state.
+ pub fn contentScaleCallback(self: *Surface, content_scale: apprt.ContentScale) !void {
+@@ -5018,7 +5074,8 @@ pub fn colorSchemeCallback(self: *Surface, scheme: apprt.ColorScheme) !void {
+ 
+ pub fn posToViewport(self: Surface, xpos: f64, ypos: f64) terminal.point.Coordinate {
+     // Get our grid cell
+-    const coord: rendererpkg.Coordinate = .{ .surface = .{ .x = xpos, .y = ypos } };
++    const shift: f32 = @bitCast(self.renderer_state.scroll_shift_px.load(.monotonic));
++    const coord: rendererpkg.Coordinate = .{ .surface = .{ .x = xpos, .y = ypos + shift } };
+     const grid = coord.convert(.grid, self.size).grid;
+     return .{ .x = grid.x, .y = grid.y };
+ }
+diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
+index 9894cbe19..4aff29de8 100644
+--- i/src/apprt/embedded.zig
++++ w/src/apprt/embedded.zig
+@@ -2452,6 +2452,26 @@ pub const CAPI = struct {
+         );
+     }
+ 
++    /// Returns false, and leaves `result` alone, while the wheel belongs to
++    /// the program.
++    export fn ghostty_surface_scroll_position(
++        surface: *Surface,
++        result: *CoreSurface.ScrollPosition,
++    ) bool {
++        result.* = surface.core_surface.scrollPosition() orelse return false;
++        return true;
++    }
++
++    export fn ghostty_surface_scroll_to(
++        surface: *Surface,
++        rows: f64,
++        from_bottom: bool,
++    ) void {
++        surface.core_surface.scrollTo(rows, from_bottom) catch |err| {
++            log.err("error scrolling err={}", .{err});
++        };
++    }
++
+     export fn ghostty_surface_mouse_pressure(
+         surface: *Surface,
+         stage_raw: u32,
+diff --git i/src/renderer/State.zig w/src/renderer/State.zig
+index 9c20565bb..e0fd5710c 100644
+--- i/src/renderer/State.zig
++++ w/src/renderer/State.zig
+@@ -37,6 +37,13 @@ mouse: Mouse = .{},
+ /// scrollbar, marked resized, even if the resize left it unchanged.
+ resized: bool = false,
+ 
++/// How far the host has scrolled the grid off its whole-row position.
++scroll_shift: ScrollShift = .{},
++
++/// The pixels the grid is drawn above its whole-row position, as f32 bits,
++/// for hit tests that run without the mutex.
++scroll_shift_px: std.atomic.Value(u32) = .init(0),
++
+ /// The number of threads currently waiting to acquire `mutex` via
+ /// `lockDemand`. This is not protected by the mutex; it is read by
+ /// hot lock/unlock loops (the IO parse thread) in `yieldToDemand` to
+@@ -55,6 +62,42 @@ handoff_gen: std.atomic.Value(u32) = .init(0),
+ /// microseconds, so one millisecond is generous.
+ const handoff_timeout_ns = 1 * std.time.ns_per_ms;
+ 
++/// A fraction of a row between 0 and 1 inside the scrollback, negative past
++/// its top, and above 0 past its bottom. It belongs to the viewport it was
++/// set with, so anything else that moves the viewport drops it.
++pub const ScrollShift = struct {
++    rows: f64 = 0,
++    screen: terminalpkg.ScreenSet.Key = .primary,
++
++    /// The viewport's first row, or null while it follows the active area.
++    top: ?terminalpkg.PageList.Pin = null,
++};
++
++/// Shift the grid up by `rows` from the viewport as it stands. Requires `mutex`.
++pub fn setScrollShift(self: *State, rows: f64) void {
++    self.scroll_shift = .{
++        .rows = rows,
++        .screen = self.terminal.screens.active_key,
++        .top = self.scrollShiftTop(),
++    };
++}
++
++/// The rows to draw the grid above its whole-row position. Requires `mutex`.
++pub fn scrollShift(self: *State) f64 {
++    const shift = self.scroll_shift;
++    if (shift.rows == 0) return 0;
++    const top = self.scrollShiftTop();
++    const holds = shift.screen == self.terminal.screens.active_key and
++        if (shift.top) |a| (if (top) |b| a.eql(b) else false) else top == null;
++    if (!holds) self.scroll_shift = .{};
++    return self.scroll_shift.rows;
++}
++
++fn scrollShiftTop(self: *State) ?terminalpkg.PageList.Pin {
++    const pages = &self.terminal.screens.active.pages;
++    return if (pages.viewport == .active) null else pages.getTopLeft(.viewport);
++}
++
+ /// Acquire `mutex` while signaling demand for it. Use this instead of
+ /// locking the mutex directly on threads that must not be starved by
+ /// a hot lock/unlock loop (the renderer's frame snapshot). Must be
+diff --git i/src/renderer/generic.zig w/src/renderer/generic.zig
+index a96973a7a..74ade627b 100644
+--- i/src/renderer/generic.zig
++++ w/src/renderer/generic.zig
+@@ -1116,6 +1116,11 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+         /// i.e. 120fps, and the floor for any animation wake delay.
+         pub const draw_interval_ms: u64 = 8;
+ 
++        /// Rows captured below the viewport. A scroll position between rows
++        /// shows part of one, and the space under the last whole row, always
++        /// less than a row, can show part of another.
++        const scroll_overscan: terminal.size.CellCountInt = 2;
++
+         /// A point in the future when the renderer needs to be driven
+         /// again to keep animating, and what kind of drive it needs.
+         pub const AnimationWake = struct {
+@@ -1411,6 +1416,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 preedit: ?renderer.State.Preedit,
+                 scrollbar: terminal.Scrollbar,
+                 resized: bool,
++                scroll_shift: f64,
+                 overlay_features: []const Overlay.Feature,
+             };
+ 
+@@ -1490,6 +1496,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 // denormalization) is deferred to the endUpdate call
+                 // outside of this critical section, keeping our lock
+                 // hold time as short as possible.
++                self.terminal_state.overscan_request = .{ .below = scroll_overscan };
+                 try self.terminal_state.beginUpdate(
+                     self.alloc,
+                     state.terminal,
+@@ -1510,6 +1517,8 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 const resized = state.resized;
+                 state.resized = false;
+ 
++                const scroll_shift = state.scrollShift();
++
+                 // Get our preedit state
+                 const preedit: ?renderer.State.Preedit = preedit: {
+                     const p = state.preedit orelse break :preedit null;
+@@ -1569,6 +1578,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     .preedit = preedit,
+                     .scrollbar = scrollbar,
+                     .resized = resized,
++                    .scroll_shift = scroll_shift,
+                     .overlay_features = overlay_features,
+                 };
+             };
+@@ -1676,6 +1686,12 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     log.warn("error rebuilding GPU cells err={}", .{err});
+                 };
+ 
++                // Whole pixels, so glyphs stay as sharp as they are at rest.
++                const shift_px: f32 = @floatCast(@round(critical.scroll_shift *
++                    @as(f64, @floatFromInt(self.grid_metrics.cell_height))));
++                self.uniforms.content_offset = .{ 0, -shift_px };
++                state.scroll_shift_px.store(@bitCast(shift_px), .monotonic);
++
+                 // The scrollbar is only emitted during draws so we also
+                 // check the scrollbar cache here and update if needed.
+                 // This is pretty fast.
+@@ -2304,7 +2320,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 self.size.padding,
+                 .{
+                     .columns = self.cells.size.columns,
+-                    .rows = self.cells.size.rows,
++                    .rows = self.cells.size.rows -| scroll_overscan,
+                 },
+                 .{
+                     .width = self.grid_metrics.cell_width,
+@@ -2475,7 +2491,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+ 
+             const cursor: renderer.DrawnCursor = .{
+                 .x = cell_x + bearing_x,
+-                .y = cell_y + cell_height - bearing_y,
++                .y = cell_y + cell_height - bearing_y + self.uniforms.content_offset[1],
+                 .width = @floatFromInt(glyph.glyph_size[0]),
+                 .height = @floatFromInt(glyph.glyph_size[1]),
+                 .r = glyph.color[0],
+@@ -2695,21 +2711,23 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+         ) Allocator.Error!void {
+             const state: *terminal.RenderState = &self.terminal_state;
+ 
++            const built_rows = state.rows + scroll_overscan;
+             const grid_size_diff =
+-                self.cells.size.rows != state.rows or
++                self.cells.size.rows != built_rows or
+                 self.cells.size.columns != state.cols;
+ 
+             if (grid_size_diff) {
+                 var new_size = self.cells.size;
+-                new_size.rows = state.rows;
++                new_size.rows = built_rows;
+                 new_size.columns = state.cols;
+                 try self.cells.resize(self.alloc, new_size);
+-
+-                // Update our uniforms accordingly, otherwise
+-                // our background cells will be out of place.
+-                self.uniforms.grid_size = .{ new_size.columns, new_size.rows };
+             }
+ 
++            // The rows that hold something, so the last of them is the one
++            // whose background extends into the padding.
++            const shown_rows: terminal.size.CellCountInt = @intCast(state.rowDataRange().end);
++            self.uniforms.grid_size = .{ self.cells.size.columns, shown_rows };
++
+             const rebuild = state.dirty == .full or grid_size_diff;
+             if (rebuild) {
+                 // If we are doing a full rebuild, then we clear the entire cell buffer.
+@@ -2749,7 +2767,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             // the viewport is shorter than the cell contents buffer, we align
+             // the top of the viewport with the top of the contents buffer.
+             const row_len: usize = @min(
+-                state.rows,
++                shown_rows,
+                 self.cells.size.rows,
+             );
+ 
+@@ -3019,7 +3037,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                         &state.colors.palette,
+                         state.colors.background,
+                     );
+-                } else if (y == self.cells.size.rows - 1) {
++                } else if (y == state.rowDataRange().end - 1) {
+                     self.uniforms.padding_extend.down = !rowNeverExtendBg(
+                         row,
+                         cells_raw,
+diff --git i/src/renderer/metal/shaders.zig w/src/renderer/metal/shaders.zig
+index b14068f96..d2cd77f85 100644
+--- i/src/renderer/metal/shaders.zig
++++ w/src/renderer/metal/shaders.zig
+@@ -206,6 +206,9 @@ pub const Uniforms = extern struct {
+     /// Size of a single cell in pixels, unscaled.
+     cell_size: [2]f32 align(8),
+ 
++    /// Pixels to move the grid by, for a scroll position between rows.
++    content_offset: [2]f32 align(8) = .{ 0, 0 },
++
+     /// Size of the grid in columns and rows.
+     grid_size: [2]u16 align(4),
+ 
+diff --git i/src/renderer/opengl/shaders.zig w/src/renderer/opengl/shaders.zig
+index b268b1f13..75a0d648e 100644
+--- i/src/renderer/opengl/shaders.zig
++++ w/src/renderer/opengl/shaders.zig
+@@ -171,6 +171,9 @@ pub const Uniforms = extern struct {
+     /// Size of a single cell in pixels, unscaled.
+     cell_size: [2]f32 align(8),
+ 
++    /// Pixels to move the grid by, for a scroll position between rows.
++    content_offset: [2]f32 align(8) = .{ 0, 0 },
++
+     /// Size of the grid in columns and rows.
+     grid_size: [2]u16 align(4),
+ 
+diff --git i/src/renderer/shaders/glsl/cell_bg.f.glsl w/src/renderer/shaders/glsl/cell_bg.f.glsl
+index fa48c6736..d265c4610 100644
+--- i/src/renderer/shaders/glsl/cell_bg.f.glsl
++++ w/src/renderer/shaders/glsl/cell_bg.f.glsl
+@@ -12,7 +12,7 @@ layout(binding = 1, std430) readonly buffer bg_cells {
+ 
+ vec4 cell_bg() {
+     uvec2 grid_size = unpack2u16(grid_size_packed_2u16);
+-    ivec2 grid_pos = ivec2(floor((gl_FragCoord.xy - grid_padding.wx) / cell_size));
++    ivec2 grid_pos = ivec2(floor((gl_FragCoord.xy - grid_padding.wx - content_offset) / cell_size));
+     bool use_linear_blending = (bools & USE_LINEAR_BLENDING) != 0;
+ 
+     vec4 bg = vec4(0.0);
+diff --git i/src/renderer/shaders/glsl/cell_text.v.glsl w/src/renderer/shaders/glsl/cell_text.v.glsl
+index 7e38e2f0c..f846c0a02 100644
+--- i/src/renderer/shaders/glsl/cell_text.v.glsl
++++ w/src/renderer/shaders/glsl/cell_text.v.glsl
+@@ -47,7 +47,7 @@ void main() {
+     bool use_linear_blending = (bools & USE_LINEAR_BLENDING) != 0;
+ 
+     // Convert the grid x, y into world space x, y by accounting for cell size
+-    vec2 cell_pos = cell_size * vec2(grid_pos);
++    vec2 cell_pos = cell_size * vec2(grid_pos) + content_offset;
+ 
+     int vid = gl_VertexID;
+ 
+diff --git i/src/renderer/shaders/glsl/common.glsl w/src/renderer/shaders/glsl/common.glsl
+index 1a7ea03a7..af199926b 100644
+--- i/src/renderer/shaders/glsl/common.glsl
++++ w/src/renderer/shaders/glsl/common.glsl
+@@ -15,6 +15,7 @@ layout(binding = 1, std140) uniform Globals {
+     uniform mat4 projection_matrix;
+     uniform vec2 screen_size;
+     uniform vec2 cell_size;
++    uniform vec2 content_offset;
+     uniform uint grid_size_packed_2u16;
+     uniform vec4 grid_padding;
+     uniform uint padding_extend;
+diff --git i/src/renderer/shaders/glsl/image.v.glsl w/src/renderer/shaders/glsl/image.v.glsl
+index 779fae32f..984938655 100644
+--- i/src/renderer/shaders/glsl/image.v.glsl
++++ w/src/renderer/shaders/glsl/image.v.glsl
+@@ -40,7 +40,7 @@ void main() {
+ 
+     // The position of our image starts at the top-left of the grid cell and
+     // adds the source rect width/height components.
+-    vec2 image_pos = (cell_size * grid_pos) + cell_offset;
++    vec2 image_pos = (cell_size * grid_pos) + cell_offset + content_offset;
+     image_pos += dest_size * corner;
+ 
+     gl_Position = projection_matrix * vec4(image_pos.xy, 1.0, 1.0);
+diff --git i/src/renderer/shaders/shaders.metal w/src/renderer/shaders/shaders.metal
+index 4e02b6336..e98c305d8 100644
+--- i/src/renderer/shaders/shaders.metal
++++ w/src/renderer/shaders/shaders.metal
+@@ -13,6 +13,7 @@ struct Uniforms {
+   float4x4 projection_matrix;
+   float2 screen_size;
+   float2 cell_size;
++  float2 content_offset;
+   ushort2 grid_size;
+   float4 grid_padding;
+   uint8_t padding_extend;
+@@ -453,7 +454,7 @@ fragment float4 cell_bg_fragment(
+   constant Uniforms& uniforms [[buffer(1)]],
+   constant uchar4 *cells [[buffer(2)]]
+ ) {
+-  int2 grid_pos = int2(floor((in.position.xy - uniforms.grid_padding.wx) / uniforms.cell_size));
++  int2 grid_pos = int2(floor((in.position.xy - uniforms.grid_padding.wx - uniforms.content_offset) / uniforms.cell_size));
+ 
+   float4 bg = float4(0.0);
+ 
+@@ -560,7 +561,7 @@ vertex CellTextVertexOut cell_text_vertex(
+   constant uchar4 *bg_colors [[buffer(2)]]
+ ) {
+   // Convert the grid x, y into world space x, y by accounting for cell size
+-  float2 cell_pos = uniforms.cell_size * float2(in.grid_pos);
++  float2 cell_pos = uniforms.cell_size * float2(in.grid_pos) + uniforms.content_offset;
+ 
+   // We use a triangle strip with 4 vertices to render quads,
+   // so we determine which corner of the cell this vertex is in
+@@ -820,7 +821,7 @@ vertex ImageVertexOut image_vertex(
+ 
+   // The position of our image starts at the top-left of the grid cell and
+   // adds the source rect width/height components.
+-  float2 image_pos = (uniforms.cell_size * in.grid_pos) + in.cell_offset;
++  float2 image_pos = (uniforms.cell_size * in.grid_pos) + in.cell_offset + uniforms.content_offset;
+   image_pos += in.dest_size * corner;
+ 
+   out.position =

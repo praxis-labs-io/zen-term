@@ -8,11 +8,14 @@ public struct TerminalCursor: Equatable {
     /// The height of the line it is on. An underline cursor's own frame is only as tall as its stroke.
     public var lineHeight: CGFloat
     public var color: Rgb
+    /// True while the viewport scrolls, which moves the cursor with its text.
+    public var isScrolling: Bool
 
-    public init(frame: CGRect, lineHeight: CGFloat, color: Rgb) {
+    public init(frame: CGRect, lineHeight: CGFloat, color: Rgb, isScrolling: Bool = false) {
         self.frame = frame
         self.lineHeight = lineHeight
         self.color = color
+        self.isScrolling = isScrolling
     }
 }
 

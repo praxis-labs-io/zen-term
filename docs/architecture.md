@@ -336,8 +336,12 @@ test bundle after an executable's module, but not a test target other test targe
   program's link to an HTML or SVG file asks first, since the page runs its scripts.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
-- **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
-  ignored.
+- **The scrollback scrolls by the pixel.** libghostty's viewport moves by whole rows, so
+  `ghostty-zen-scroll-shift.patch` draws the grid shifted by the fraction left over, and past either end.
+  libghostty holds the position, and anything else that moves the viewport drops the fraction.
+  `ScrollbackScroller` sets it from trackpad and wheel events through `ScrollPhysics`. A program that takes
+  the wheel, or the alternate screen, still scrolls by whole rows. `ghostty-scroll-remainder.patch` keeps
+  the part of a row each of those steps leaves over.
 - **A program can recolor its own pane only.** OSC 11 is applied below the seam;
   `surface(_:backgroundDidChange:)` repaints that pane's fill, reset included, and every
   `ChromeTheme` role stays `Theme.current`. Two gaps are upstream: a theme change after

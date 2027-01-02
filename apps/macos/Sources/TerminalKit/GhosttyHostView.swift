@@ -45,7 +45,10 @@ final class GhosttyHostView: NSView {
     var visibility: SurfaceVisibility?
     var surfacePtr: ghostty_surface_t?
 
-    var scrollMultiplier: Double = 1.5
+    private(set) lazy var scroller = ScrollbackScroller(view: self) { [weak self] position in
+        guard let owner = self?.owner else { return }
+        owner.delegate?.surface(owner, scrollPositionDidChange: position)
+    }
 
     private var trackingArea: NSTrackingArea?
 
@@ -176,6 +179,7 @@ final class GhosttyHostView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         visibility?.changed()
+        if window == nil { scroller.stop() }
         observeScreenChanges()
         observeOcclusion()
         observeAppActivation()
@@ -610,18 +614,9 @@ final class GhosttyHostView: NSView {
     // `setHiddenUntilMouseMoves` cannot strand a hidden cursor the way an unbalanced `hide()` can.
     func setCursorVisible(_ visible: Bool) { NSCursor.setHiddenUntilMouseMoves(!visible) }
 
-    // Sets only the precision bit: ghostty ignores momentum phase, and macOS's decaying deltas give the coast.
     override func scrollWheel(with event: NSEvent) {
-        guard let surfacePtr else { return }
+        guard surfacePtr != nil else { return }
         linkPointer.stopLooking(event.ghosttyMods)
-        var x = event.scrollingDeltaX
-        var y = event.scrollingDeltaY
-        let precise = event.hasPreciseScrollingDeltas
-        if precise {
-            x *= scrollMultiplier
-            y *= scrollMultiplier
-        }
-        let mods: ghostty_input_scroll_mods_t = precise ? 1 : 0
-        ghostty_surface_mouse_scroll(surfacePtr, x, y, mods)
+        scroller.scroll(event)
     }
 }

@@ -59,7 +59,7 @@ final class CursorTrailTracker {
     private func followTerminal() {
         guard let terminal, let cursor = terminal.drawnCursor else { return }
         let frame = trail.convert(cursor.frame, from: terminal)
-        if window.isKeyWindow, !window.inLiveResize {
+        if window.isKeyWindow, !window.inLiveResize, !cursor.isScrolling {
             trail.move(
                 to: frame, lineHeight: cursor.lineHeight, color: cursor.color.nsColor,
                 runner: isLeavingChrome ? .coreAnimation : .displayLink)
